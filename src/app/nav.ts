@@ -1,5 +1,6 @@
 import { effect, signal } from '@preact/signals';
 import type { ToolId } from '../content/balance';
+import type { PestId } from '../content/siege';
 import type { StationId } from '../content/stations';
 import { readJson, writeJson } from './storage';
 
@@ -17,9 +18,13 @@ export type Sheet =
   | { kind: 'transfer' }
   | { kind: 'home-tile'; at: number }
   | { kind: 'dew-help' }
-  | { kind: 'siege-help' }
-  | { kind: 'siege-seeds' }
+  | { kind: 'siege-guide'; tab?: 'how' | 'defenders' | 'pests' }
   | { kind: 'siege-shed' }
+  | { kind: 'siege-waves' }
+  | { kind: 'siege-menu' }
+  | { kind: 'siege-pest'; id: PestId }
+  | { kind: 'siege-piece'; id: number }
+  | { kind: 'siege-garden'; map: string }
   | null;
 
 const NAV_KEY = 'cagebreakers.nav';

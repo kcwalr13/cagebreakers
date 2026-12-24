@@ -31,6 +31,8 @@ export interface Field {
   holeTo: readonly number[];
   /** Neighbours along an edge. */
   nbrs: readonly (readonly number[])[];
+  /** For each of a tile's neighbours, in the same order, the tile straight beyond it, or -1. */
+  beyond: readonly (readonly number[])[];
   /** Every tile's middle. */
   mids: readonly Pt[];
   /** The drawing's size, in tile widths. */
@@ -79,13 +81,18 @@ export function fieldOf(map: MapDef | string): Field {
     return steps.map(([dr, dk]) => [r + dr, k + dk] as const).filter(([rr, kk]) => rr >= 0 && rr < h && kk >= 0 && kk < w).map(([rr, kk]) => cellAt(rr, kk));
   });
   const mids = Array.from({ length: cells }, (_, c) => centre(c));
+  const at = new Map(mids.map((m, c) => [`${Math.round(m.x * 4)}:${Math.round(m.y * 16)}`, c]));
+  const beyond = nbrs.map((list, c) => list.map((n) => {
+    const a = mids[c]!, b = mids[n]!;
+    return at.get(`${Math.round((2 * b.x - a.x) * 4)}:${Math.round((2 * b.y - a.y) * 16)}`) ?? -1;
+  }));
   const walkable = (c: number) => terrain[c] !== 'rock' && terrain[c] !== 'pond';
   const entryCells = new Set(entries.map((k) => cellAt(0, k)));
   const exitCells = new Set(exits);
   const plantable = (c: number) => (terrain[c] === 'lawn' || terrain[c] === 'rich') && !entryCells.has(c) && !exitCells.has(c);
   const size: Pt = hex ? { x: w + 0.5, y: (h - 1) * HEX_ROW + 2 * HEX_RADIUS } : { x: w, y: h };
   f = {
-    map: m, shape: m.shape, w, h, cells, terrain, entries: entries.map((k) => cellAt(0, k)), exits, holeTo, nbrs, mids, size,
+    map: m, shape: m.shape, w, h, cells, terrain, entries: entries.map((k) => cellAt(0, k)), exits, holeTo, nbrs, beyond, mids, size,
     rowOf, colOf, cellAt, centre: (c) => mids[c]!, walkable, plantable,
     start: (e) => ({ x: mids[e]!.x, y: -0.6 }),
     end: (x) => ({ x: mids[x]!.x, y: size.y + 0.6 }),
@@ -171,11 +178,60 @@ export function walksOf(f: Field, blocked: ReadonlySet<number>): number[][] | nu
   return out;
 }
 
+/** A leap over a wall counts as this many steps when a grasshopper picks its way: more than the two tiles it crosses. */
+const LEAP = 3;
+
+/**
+ * The tiles a hopping pest passes from entry `e`: like walking, but it may leap straight over one
+ * planted tile onto a free one beyond, wherever that saves it steps. A wall two plants thick stops it.
+ * It clears rabbit holes in its stride. Rock and ponds can't be leapt.
+ */
+export function hopOf(f: Field, blocked: ReadonlySet<number>, e = 0): number[] | null {
+  const free = (c: number) => c >= 0 && f.walkable(c) && !blocked.has(c);
+  const dist = new Array<number>(f.cells).fill(Infinity);
+  // Steps are few and small, so tiles are settled in rings of equal distance.
+  const rings: number[][] = [[]];
+  for (const x of f.exits) if (free(x)) { dist[x] = 0; rings[0]!.push(x); }
+  for (let d = 0; d < rings.length; d++) {
+    for (const c of rings[d] ?? []) {
+      if (dist[c] !== d) continue;
+      f.nbrs[c]!.forEach((n, i) => {
+        if (free(n)) { if (d + 1 < dist[n]!) { dist[n] = d + 1; (rings[d + 1] ??= []).push(n); } return; }
+        const b = f.beyond[c]![i]!;
+        if (blocked.has(n) && free(b) && d + LEAP < dist[b]!) { dist[b] = d + LEAP; (rings[d + LEAP] ??= []).push(b); }
+      });
+    }
+  }
+  let c = f.entries[e]!;
+  if (!free(c) || dist[c] === Infinity) return null;
+  const out = [c];
+  let dir: Pt = { x: 0, y: 1 };
+  while (dist[c]! > 0) {
+    const from = f.mids[c]!;
+    let best = -1, bestScore = -Infinity;
+    const consider = (n: number) => {
+      const v = { x: f.mids[n]!.x - from.x, y: f.mids[n]!.y - from.y }, len = Math.hypot(v.x, v.y);
+      const score = (Math.abs(v.x / len - dir.x) < 1e-6 && Math.abs(v.y / len - dir.y) < 1e-6 ? 10 : 0) + (v.y / len) * 2 - (len > 1.5 ? 1 : 0) - Math.abs(v.x) * 0.1;
+      if (score > bestScore || (score === bestScore && n < best)) { best = n; bestScore = score; }
+    };
+    f.nbrs[c]!.forEach((n, i) => {
+      if (free(n)) { if (dist[n] === dist[c]! - 1) consider(n); return; }
+      const b = f.beyond[c]![i]!;
+      if (blocked.has(n) && free(b) && dist[b] === dist[c]! - LEAP) consider(b);
+    });
+    const v = { x: f.mids[best]!.x - from.x, y: f.mids[best]!.y - from.y }, len = Math.hypot(v.x, v.y);
+    dir = { x: v.x / len, y: v.y / len };
+    out.push(best);
+    c = best;
+  }
+  return out;
+}
+
 /**
  * A route as a line: points, the tile each stands for (-1 above the hedge and below the bed), the
- * distance along the line to each, and which stretches run underground (rabbit holes).
+ * distance along the line to each, and which stretches run underground (rabbit holes) or leap a wall.
  */
-export interface Route { pts: Pt[]; cells: number[]; cum: number[]; len: number; under: boolean[] }
+export interface Route { pts: Pt[]; cells: number[]; cum: number[]; len: number; under: boolean[]; leaps?: boolean[] }
 
 /** A rabbit hole's stretch underground counts as this many tiles of walking. */
 const TUNNEL = 1.5;
@@ -184,14 +240,16 @@ const TUNNEL = 1.5;
 export function groundRoute(f: Field, walk: readonly number[]): Route {
   const pts = [f.start(walk[0]!), ...walk.map((c) => f.mids[c]!), f.end(walk[walk.length - 1]!)];
   const cells = [-1, ...walk, -1];
-  const cum = [0], under: boolean[] = [];
+  const cum = [0], under: boolean[] = [], leaps: boolean[] = [];
   for (let i = 1; i < pts.length; i++) {
     const a = cells[i - 1]!, b = cells[i]!;
-    const tunnel = a >= 0 && b >= 0 && f.holeTo[a] === b && !f.nbrs[a]!.includes(b);
+    const apart = a >= 0 && b >= 0 && !f.nbrs[a]!.includes(b);
+    const tunnel = apart && f.holeTo[a] === b;
     under.push(tunnel);
+    leaps.push(apart && !tunnel);
     cum.push(cum[i - 1]! + (tunnel ? TUNNEL : Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y)));
   }
-  return { pts, cells, cum, len: cum[cum.length - 1]!, under };
+  return { pts, cells, cum, len: cum[cum.length - 1]!, under, leaps };
 }
 
 /** The line flying pests from an entry follow: straight to the nearest gate. */
@@ -200,6 +258,13 @@ export function airRoute(f: Field, e = 0): Route {
   const exit = f.exits.reduce((best, x) => (Math.abs(f.mids[x]!.x - from.x) < Math.abs(f.mids[best]!.x - from.x) ? x : best));
   const to = f.end(exit);
   return { pts: [from, to], cells: [-1, -1], cum: [0, Math.hypot(to.x - from.x, to.y - from.y)], len: Math.hypot(to.x - from.x, to.y - from.y), under: [false] };
+}
+
+/** The straight line from a point in the garden to the nearest gate, for a pest that takes off there. */
+export function lineFrom(f: Field, from: Pt): Route {
+  const exit = f.exits.reduce((best, x) => (Math.abs(f.mids[x]!.x - from.x) < Math.abs(f.mids[best]!.x - from.x) ? x : best));
+  const to = f.end(exit), len = Math.hypot(to.x - from.x, to.y - from.y);
+  return { pts: [from, to], cells: [-1, -1], cum: [0, len], len, under: [false] };
 }
 
 /** Which stretch of a route `d` falls on, and how far along it (0 to 1). */
@@ -216,6 +281,16 @@ export function pointAt(r: Route, d: number): Pt {
   const { i, t } = segmentAt(r, d);
   const a = r.pts[i]!, b = r.pts[i + 1]!;
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/** How far through a leap `d` along a route is (0 to 1), or -1 when it isn't in one. */
+export const leapAt = (r: Route, d: number): number => { if (!r.leaps) return -1; const { i, t } = segmentAt(r, d); return r.leaps[i] ? t : -1; };
+
+/** The direction a route heads at `d`, in radians (0 is right, a quarter turn is down). */
+export function headingAt(r: Route, d: number): number {
+  const { i } = segmentAt(r, d);
+  const a = r.pts[i]!, b = r.pts[i + 1]!;
+  return Math.atan2(b.y - a.y, b.x - a.x);
 }
 
 /** Whether `d` along a route is underground. */

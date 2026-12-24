@@ -1,17 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { DEFENDERS, ELEMENTS, PESTS, SHED, SHED_EFFECT, SIEGE, WAVES } from '../../content/siege';
+import {
+  DEFENDERS, type DefenderId, ELDERS, ELEMENTS, GIFT, GIFTS, GIFT_IDS, PESTS, POWERS, type PestId, SEASON, SEASON_WAVES, SHED, SHED_EFFECT, SIEGE, SKILLS, SKILL_IDS,
+} from '../../content/siege';
 import { MAPS } from '../../content/siege-maps';
-import { distances, fieldOf, groundRoute, walkOf, walksOf } from './field';
-import { type SiegeAction, type SiegeState, actSiege, growthsOf, honeyOf, hybridOf, improvePrice, interestOn, migrateSiege, newSiege, plantBlocker, refundOf, startWave, unlockPrice, walksNow } from './run';
-import { biteOf, isUnder, layersOf, newWaveSim, runWave, stepWave, toughness } from './sim';
+import { distances, fieldOf, groundRoute, hopOf, walkOf, walksOf } from './field';
+import {
+  type SiegeAction, type SiegeState, actSiege, bonusOf, growthsOf, honeyOf, hybridOf, improvePrice, interestOn, migrateSiege, newSiege, offerFor, plantBlocker, refundOf, siegeScore, startWave,
+  unlockPrice, walksNow,
+} from './run';
+import { type WaveMove, type WaveSim, biteOf, callCoins, canCall, giftAfter, isUnder, layersOf, mobAt, moveNow, powerReady, runWave, stepWave } from './sim';
+import { bestEver, dailySeason, emptyBook, medals, meet, migrateBook, recordSeason } from './book';
+import { type Standing, statsOf } from './stats';
+import { strengthAt, toughness, waveOf, waveQueue } from './waves';
 
 const act = (s: SiegeState, a: SiegeAction) => { const r = actSiege(s, a); expect(r.reason ?? null).toBe(null); return r.state; };
+/** The next wave, taking the first gift on offer if there is one. */
+const wave = (s: SiegeState) => act(s.offer ? act(s, { type: 'gift', gift: s.offer[0]! }) : s, { type: 'wave' });
 // The Kitchen Garden: an open lawn.
 const kitchen = fieldOf('kitchen');
 const W = kitchen.w, H = kitchen.h, ENTRY = kitchen.entries[0]!, EXIT = kitchen.exits[0]!;
 const cellAt = kitchen.cellAt;
 const mid = kitchen.colOf(ENTRY);
 const walkNow = (s: SiegeState) => walksNow(s)[0]!;
+
+/** A season with these already standing in it. */
+const standing = (placed: Standing[], more: Partial<SiegeState> = {}): SiegeState => ({ ...newSiege('STANDS'), placed: placed.map((p) => ({ spent: 1, ...p })), nextId: 999, ...more });
+/** A wave of just these pests. */
+function only(s: SiegeState, ...kinds: (PestId | { giant: PestId })[]): WaveSim {
+  const w = startWave(s);
+  w.queue = kinds.map((k, i) => ({ tick: i * 10, kind: typeof k === 'string' ? k : k.giant, wave: s.wave, giant: typeof k !== 'string' }));
+  return w;
+}
+const beside = (kind: DefenderId, level: number, rows: number[], col = mid + 1, from = 1): Standing[] => rows.map((r, i) => ({ id: i + from, kind, level, cell: cellAt(r, col) }));
 
 describe('the field', () => {
   it('walks straight down when nothing is planted, from the gap to the bed', () => {
@@ -35,71 +55,328 @@ describe('the field', () => {
 });
 
 describe('a wave', () => {
-  const walk = walkOf(kitchen, new Set())!;
-  const beside = (kind: Parameters<typeof newWaveSim>[3][number]['kind'], level: number, rows: number[], col = mid + 1) =>
-    rows.map((r, i) => ({ id: i + 1, kind, level, cell: cellAt(r, col) }));
-  const sim = (towers: Parameters<typeof newWaveSim>[3], wave = 1) => newWaveSim(kitchen, wave, [walk], towers);
-
   it('leaves each layer behind: a snail stopped leaves a slug', () => {
     expect(layersOf('snail')).toBe(2);
     expect(layersOf('aphids')).toBe(4);
     expect(biteOf('snail')).toBe(2);
     expect(biteOf('greatSnail')).toBe((PESTS.greatSnail.bite ?? 1) + 4 * 2);
-    const w = sim(beside('frog', 2, [1, 2, 3, 4, 5, 6]));
-    w.queue = [{ tick: 0, kind: 'snail' }];
-    runWave(w);
+    const w = runWave(only(standing(beside('frog', 2, [1, 2, 3, 4, 5, 6])), 'snail'));
     expect(w.stopped).toBe(2);
     expect(w.leaked).toBe(0);
     expect(w.earned).toBe(PESTS.snail.bounty + PESTS.slug.bounty);
+    // Every bit of strength taken is credited to the defender that took it, and so is every pest stopped.
+    expect(w.towers.reduce((n, t) => n + t.stopped, 0)).toBe(2);
+    expect(w.towers.reduce((n, t) => n + t.dealt, 0)).toBeCloseTo(PESTS.snail.hp + PESTS.slug.hp, 5);
   });
 
   it('scratches slugs with brambles, but not armoured beetles or moths', () => {
     const rows = Array.from({ length: H - 2 }, (_, i) => i + 1);
-    const lane = [...beside('bramble', 0, rows, mid - 1), ...beside('bramble', 0, rows, mid + 1).map((t) => ({ ...t, id: t.id + 100 }))];
-    const slug = sim(lane);
-    slug.queue = [{ tick: 0, kind: 'slug' }];
-    runWave(slug);
-    expect(slug.stopped).toBe(1);
-    for (const kind of ['beetle', 'moth'] as const) {
-      const w = sim(lane);
-      w.queue = [{ tick: 0, kind }];
-      runWave(w);
-      expect(w.leaked).toBe(1);
-    }
+    const lane = [...beside('bramble', 0, rows, mid - 1), ...beside('bramble', 0, rows, mid + 1, 101)];
+    expect(runWave(only(standing(lane), 'slug')).stopped).toBe(1);
+    for (const kind of ['beetle', 'moth'] as const) expect(runWave(only(standing(lane), kind)).leaked).toBe(1);
   });
 
   it('lets moths fly over frogs, and thrushes reach them', () => {
-    const frogs = sim(beside('frog', 2, [5]));
-    frogs.queue = [{ tick: 0, kind: 'moth' }];
-    runWave(frogs);
-    expect(frogs.leaked).toBe(1);
-    const thrushes = sim(beside('thrush', 2, [3, 6, 9]));
-    thrushes.queue = [{ tick: 0, kind: 'moth' }];
-    runWave(thrushes);
-    expect(thrushes.stopped).toBe(1);
+    expect(runWave(only(standing(beside('frog', 2, [5])), 'moth')).leaked).toBe(1);
+    expect(runWave(only(standing(beside('thrush', 2, [3, 6, 9])), 'moth')).stopped).toBe(1);
   });
 
   it('takes armour off frogs\' bites, but not hedgehogs\'', () => {
     expect(DEFENDERS.frog.levels[0]!.damage).toBeLessThanOrEqual(PESTS.beetle.armour);
-    const frogs = sim(beside('frog', 0, [5]));
-    frogs.queue = [{ tick: 0, kind: 'beetle' }];
-    runWave(frogs);
+    const frogs = runWave(only(standing(beside('frog', 0, [5])), 'beetle'));
     expect(frogs.leaked).toBe(1);
     expect(frogs.eaten).toBe(biteOf('beetle'));
-    const hogs = sim([...beside('hedgehog', 2, [2, 4, 6, 8]), ...beside('hedgehog', 2, [2, 4, 6, 8], mid - 1).map((t) => ({ ...t, id: t.id + 10 }))]);
-    hogs.queue = [{ tick: 0, kind: 'beetle' }];
-    runWave(hogs);
-    expect(hogs.stopped).toBe(1);
+    expect(runWave(only(standing([...beside('hedgehog', 2, [2, 4, 6, 8]), ...beside('hedgehog', 2, [2, 4, 6, 8], mid - 1, 11)]), 'beetle')).stopped).toBe(1);
   });
 
-  it('grows tougher wave by wave, and plays out the same every time', () => {
-    expect(SIEGE.toughness).toHaveLength(WAVES.length);
-    for (let w = 2; w <= WAVES.length; w++) expect(toughness(w)).toBeGreaterThan(toughness(w - 1));
+  it('plays out the same every time', () => {
     let s = act(newSiege('SAMESS'), { type: 'unlock', element: 'water' });
-    s = act(s, { type: 'plant', cell: cellAt(3, mid + 1) });
-    s = act(s, { type: 'grow', id: 1, into: 'frog' });
+    s = act(s, { type: 'plant', cell: cellAt(3, mid + 1), into: 'frog' });
     const a = runWave(startWave(s)), b = runWave(startWave(s));
     expect([a.stopped, a.leaked, a.eaten, a.earned, a.tick]).toEqual([b.stopped, b.leaked, b.eaten, b.earned, b.tick]);
+  });
+});
+
+describe('the pests', () => {
+  /** A wall across a row, all but one end. */
+  const wall = (row: number, gap: number, from: number, thick = 1): Standing[] =>
+    Array.from({ length: thick }, (_, t) => Array.from({ length: W }, (_, k) => k).filter((k) => k !== gap).map((k) => ({ id: from + t * W + k, kind: 'bramble' as const, level: 0, cell: cellAt(row + t, k) }))).flat();
+
+  it('hop: a grasshopper leaps a wall one plant thick, and walks round one two thick', () => {
+    const thin = new Set(wall(5, W - 1, 1).map((p) => p.cell)), thick = new Set(wall(5, W - 1, 1, 2).map((p) => p.cell));
+    const straight = walkOf(kitchen, new Set())!.length;
+    expect(walkOf(kitchen, thin)!.length).toBeGreaterThan(straight + 6);
+    const hop = hopOf(kitchen, thin)!;
+    // It crosses the wall in one leap, so it passes one tile fewer than the straight way.
+    expect(hop).toHaveLength(straight - 1);
+    expect(groundRoute(kitchen, hop).leaps!.filter(Boolean)).toHaveLength(1);
+    expect(hop.some((c) => thin.has(c))).toBe(false);
+    expect(hopOf(kitchen, thick)).toHaveLength(walkOf(kitchen, thick)!.length);
+    // With nothing in the way it just walks, on every garden.
+    for (const m of MAPS) { const f = fieldOf(m); expect(hopOf(f, new Set())!.length).toBe(distances(f, new Set())[f.entries[0]!]! + 1); }
+  });
+
+  it('dig: a mole takes the straight line under the maze, out of reach while it is under', () => {
+    const w = only(standing(wall(5, W - 1, 1)), 'mole');
+    let under = 0, up = 0;
+    while (!w.done) { stepWave(w); const m = w.mobs[0]; if (m) { if (isUnder(w, m)) under++; else up++; expect(mobAt(w, m).x).toBeCloseTo(kitchen.mids[ENTRY]!.x, 5); } }
+    expect(under).toBeGreaterThan(up * 0.6);
+    expect(up).toBeGreaterThan(20);
+    expect(runWave(only(standing([...beside('hedgehog', 2, [2, 4, 6, 8, 10]), ...beside('hedgehog', 2, [2, 4, 6, 8, 10], mid - 1, 11)]), 'mole')).stopped).toBe(1);
+  });
+
+  it('take off: a moth flies out of a stopped caterpillar, from where it was stopped', () => {
+    // Frogs near the gap stop the caterpillar, and can't reach the moth.
+    const w = only(standing([...beside('frog', 2, [3, 4, 5, 6]), ...beside('frog', 2, [3, 4, 5, 6], mid - 1, 11)]), 'caterpillar');
+    while (!w.done && !w.mobs.some((m) => m.kind === 'moth')) stepWave(w);
+    const moth = w.mobs.find((m) => m.kind === 'moth')!;
+    expect(mobAt(w, moth).y).toBeLessThan(6);
+    expect(mobAt(w, moth).y).toBeGreaterThan(0.5);
+    runWave(w);
+    expect(w.leaked).toBe(1);
+    expect(w.waves[0]!.got).toEqual({ moth: 1 });
+  });
+
+  it('shield: pests close to a shield bug shrug off light strikes', () => {
+    const garden = standing(beside('frog', 0, [3, 4, 5, 6, 7, 8]));
+    const alone = runWave(only(garden, 'slug')), kept = only(garden, 'shieldbug', 'slug');
+    expect(alone.stopped).toBe(1);
+    // Both at the gap together: the slug keeps close enough to be covered for a while.
+    kept.queue.forEach((q) => (q.tick = 0));
+    for (let i = 0; i < 90; i++) stepWave(kept);
+    const slug = kept.mobs.find((m) => m.kind === 'slug');
+    expect(slug?.hp).toBe(slug?.max);
+  });
+
+  it('sting: a wasp puts a defender to sleep, and it wakes', () => {
+    const w = only(standing(beside('frog', 0, [6])), 'wasp');
+    let stung = 0;
+    while (!w.done) { stepWave(w); stung += w.events.filter((e) => e.t === 'sting').length; }
+    expect(stung).toBeGreaterThan(0);
+    expect(w.towers[0]!.wakes).toBeGreaterThan(0);
+  });
+
+  it('come as bosses: the Stag Beetle charges once it is half beaten, and the Wasp Queen sends out wasps', () => {
+    const w = only(standing([]), 'stagBeetle');
+    stepWave(w);
+    const stag = w.mobs[0]!;
+    const step = () => { const d = stag.d; stepWave(w); return stag.d - d; };
+    const calm = step();
+    stag.hp = stag.max * 0.4;
+    expect(step()).toBeCloseTo(calm * PESTS.stagBeetle.rage!.speed, 5);
+    const q = only(standing([]), 'waspQueen');
+    let wasps = 0;
+    while (!q.done) { stepWave(q); wasps = Math.max(wasps, q.mobs.filter((m) => m.kind === 'wasp').length + q.leaked); }
+    expect(q.leaked).toBe(1 + PESTS.waspQueen.brood!.most);
+  });
+
+  it('are pushed back by a bullfrog, bosses barely', () => {
+    const push = (kind: PestId) => {
+      const w = only(standing(beside('bullfrog', 0, [5])), kind);
+      let most = 0, last = 0;
+      while (!w.done) { stepWave(w); const m = w.mobs[0]; if (m) { most = Math.max(most, last - m.d); last = m.d; } }
+      return most;
+    };
+    expect(push('snail')).toBeGreaterThan(1);
+    const boss = push('greatSnail');
+    expect(boss).toBeGreaterThan(0);
+    expect(boss).toBeLessThan(0.4);
+  });
+
+  it('come as giants: four times the strength, more coins, a bigger bite', () => {
+    const w = only(standing([]), { giant: 'slug' });
+    stepWave(w);
+    expect(w.mobs[0]!.max).toBe(PESTS.slug.hp * SIEGE.giant.hp);
+    runWave(w);
+    expect(w.eaten).toBe(1 + SIEGE.giant.bite);
+  });
+});
+
+describe('a season\'s waves', () => {
+  it('come from the seed: the same every time, different from season to season', () => {
+    const season = (seed: string) => Array.from({ length: SEASON_WAVES }, (_, i) => waveOf({ seed, skill: 'gardener' }, i + 1));
+    expect(season('AAAAAA')).toEqual(season('AAAAAA'));
+    expect(new Set(['AAAAAA', 'BBBBBB', 'CCCCCC', 'DDDDDD'].map((s) => JSON.stringify(season(s)))).size).toBe(4);
+  });
+
+  it('hold a wave\'s strength whichever way it goes, and bring bosses at 10 and 20', () => {
+    for (const seed of ['AAAAAA', 'BBBBBB', 'CCCCCC', 'DDDDDD', 'EEEEEE', 'FFFFFF']) {
+      for (let w = 1; w <= SEASON_WAVES + 12; w++) {
+        const groups = waveOf({ seed, skill: 'gardener' }, w);
+        const strength = groups.reduce((n, g) => n + g.count * PESTS[g.kind].threat, 0);
+        if (w <= SEASON_WAVES) expect(Math.abs(strength / SEASON[w - 1]!.strength - 1)).toBeLessThan(0.35);
+        expect(groups.some((g) => PESTS[g.kind].boss)).toBe(w % 10 === 0);
+      }
+    }
+    expect(SIEGE.toughness).toHaveLength(SEASON_WAVES);
+    for (let w = 2; w <= SEASON_WAVES + 10; w++) expect(toughness(w)).toBeGreaterThan(toughness(w - 1));
+  });
+
+  it('shares each theme out in full', () => {
+    for (const slot of SEASON) for (const theme of slot.themes) expect(theme.reduce((n, x) => n + x.share, 0)).toBeCloseTo(1, 5);
+  });
+});
+
+describe('the levels of difficulty', () => {
+  it('each ask more: fewer seedlings, stronger pests, sooner and more giants', () => {
+    const levels = SKILL_IDS.map((id) => SKILLS[id]);
+    for (let i = 1; i < levels.length; i++) {
+      expect(levels[i]!.seedlings).toBeLessThan(levels[i - 1]!.seedlings);
+      expect(levels[i]!.strength).toBeGreaterThan(levels[i - 1]!.strength);
+      expect(levels[i]!.giantsFrom ?? 99).toBeLessThan(levels[i - 1]!.giantsFrom ?? 99.5);
+      expect(levels[i]!.score).toBeGreaterThan(levels[i - 1]!.score);
+    }
+    const giants = (skill: (typeof SKILL_IDS)[number], w: number) => waveQueue({ seed: 'GIANTS', skill }, w).filter((q) => q.giant).length;
+    expect(giants('sprout', 19)).toBe(0);
+    expect(giants('gardener', 13)).toBe(0);
+    expect(giants('gardener', 14)).toBe(1);
+    expect(giants('master', SKILLS.master.giantsFrom!)).toBe(1);
+    expect(giants('master', SKILLS.master.pairsFrom!)).toBe(2);
+    expect(newSiege('LEVELS', 'x', 'kitchen', 'master').seedlings).toBe(SKILLS.master.seedlings);
+    const hp = (skill: (typeof SKILL_IDS)[number]) => { const w = startWave(newSiege('LEVELS', 'x', 'kitchen', skill)); stepWave(w); return w.mobs[0]!.max; };
+    expect(hp('master')).toBeGreaterThan(hp('gardener'));
+    expect(hp('gardener')).toBeGreaterThan(hp('sprout') * 1.4);
+    expect(strengthAt('master', 12)).toBeCloseTo(toughness(12) * SKILLS.master.strength, 5);
+  });
+});
+
+describe('companions and helpers', () => {
+  it('strike harder beside other elements, once for each', () => {
+    const g = standing([{ id: 1, kind: 'frog', level: 0, cell: cellAt(4, 4) }, { id: 2, kind: 'hedgehog', level: 0, cell: cellAt(4, 5) }, { id: 3, kind: 'hedgehog', level: 0, cell: cellAt(4, 3) }, { id: 4, kind: 'thrush', level: 0, cell: cellAt(3, 4) }, { id: 5, kind: 'frog', level: 0, cell: cellAt(5, 4) }]);
+    const st = statsOf(g, g.placed[0]!);
+    expect([...st.companions].sort()).toEqual(['air', 'earth']);
+    expect(st.harm).toBeCloseTo(DEFENDERS.frog.levels[0]!.damage * (1 + 2 * SIEGE.companion), 5);
+    // A hybrid has no companion in an element it's made of, but its neighbour may in the other.
+    const h = standing([{ id: 1, kind: 'toad', level: 0, cell: cellAt(4, 4) }, { id: 2, kind: 'frog', level: 0, cell: cellAt(4, 5) }]);
+    expect(statsOf(h, h.placed[0]!).companions).toEqual([]);
+    expect(statsOf(h, h.placed[1]!).companions).toEqual(['earth']);
+  });
+
+  it('are quickened by a sunflower and, for brambles, roused by a porcupine', () => {
+    const g = standing([{ id: 1, kind: 'sunflower', level: 0, cell: cellAt(4, 4) }, { id: 2, kind: 'marigold', level: 0, cell: cellAt(4, 5) }, { id: 3, kind: 'marigold', level: 0, cell: cellAt(9, 9) }, { id: 4, kind: 'porcupine', level: 0, cell: cellAt(8, 2) }, { id: 5, kind: 'bramble', level: 0, cell: cellAt(8, 3) }, { id: 6, kind: 'bramble', level: 0, cell: cellAt(1, 9) }]);
+    const by = DEFENDERS.sunflower.levels[0]!.hastens!.by, more = DEFENDERS.porcupine.levels[0]!.rouses!.harm;
+    expect(statsOf(g, g.placed[1]!).every).toBeCloseTo(DEFENDERS.marigold.levels[0]!.every / (1 + by), 5);
+    expect(statsOf(g, g.placed[2]!).every).toBe(DEFENDERS.marigold.levels[0]!.every);
+    expect(statsOf(g, g.placed[0]!).every).toBe(DEFENDERS.sunflower.levels[0]!.every);
+    expect(statsOf(g, g.placed[4]!)).toMatchObject({ harm: 1 + more, pierce: true });
+    expect(statsOf(g, g.placed[5]!)).toMatchObject({ harm: 1, pierce: false });
+  });
+
+  it('aim where they are told', () => {
+    // A thrush that wakes with a slug ahead and a snail behind, both in its reach.
+    const first = (aim: 'first' | 'last' | 'strong') => {
+      const w = only(standing([{ id: 1, kind: 'thrush', level: 0, cell: cellAt(3, mid + 1), aim }]), 'slug', 'snail', 'slug');
+      w.queue[2]!.tick = 32;
+      w.towers[0]!.ready = 70;
+      while (!w.events.some((e) => e.t === 'strike')) stepWave(w);
+      const at = w.mobs.findIndex((m) => m.hp < m.max);
+      return ['slug ahead', 'snail', 'slug behind'][at];
+    };
+    expect(first('first')).toBe('slug ahead');
+    expect(first('strong')).toBe('snail');
+    expect(first('last')).toBe('slug behind');
+  });
+});
+
+describe('what you do during a wave', () => {
+  it('acorns harm and a downpour slows what is under them, then rest', () => {
+    const w = only(standing([]), 'snail', 'slug');
+    for (let i = 0; i < 60; i++) stepWave(w);
+    const [snail] = w.mobs, at = mobAt(w, snail!);
+    expect(moveNow(w, { do: 'cast', power: 'acorns', at })).toBe(true);
+    expect(snail!.hp).toBeCloseTo(snail!.max - POWERS.acorns.harm!, 5);
+    expect(powerReady(w, 'acorns')).toBe(false);
+    expect(moveNow(w, { do: 'cast', power: 'acorns', at })).toBe(false);
+    const step = () => { const d = snail!.d; stepWave(w); return snail!.d - d; };
+    const before = step();
+    expect(moveNow(w, { do: 'cast', power: 'rain', at: mobAt(w, snail!) })).toBe(true);
+    expect(step()).toBeCloseTo(before * POWERS.rain.slow!, 5);
+  });
+
+  it('calls the next wave in early for coins, but never past a gift or the last wave', () => {
+    let s = standing(beside('frog', 2, [1, 2, 3, 4, 5, 6, 7, 8]));
+    const w = startWave(s);
+    expect(canCall(w)).toBe(false);
+    while (!canCall(w) && !w.done) stepWave(w);
+    const coins = callCoins(w), earned = w.earned;
+    expect(moveNow(w, { do: 'call' })).toBe(true);
+    expect(w.earned).toBe(earned + coins);
+    runWave(w);
+    expect(w.waves.map((t) => t.wave)).toEqual([1, 2]);
+    // The same moves at the same ticks give the same season from the state machine.
+    const r = actSiege(s, { type: 'wave', moves: w.moves as WaveMove[] });
+    expect(r.records!.map((x) => x.wave)).toEqual([1, 2]);
+    expect(r.state.wave).toBe(3);
+    expect(r.state.coins).toBe(s.coins + w.earned + bonusOf(1) + bonusOf(2) + interestOn(s));
+    // Wave 3 ends with a gift, so nothing can be called on top of it.
+    s = { ...s, wave: 3 };
+    expect(startWave(s).until).toBe(3);
+    expect(startWave({ ...s, wave: 19 }).until).toBe(20);
+    expect(startWave({ ...s, wave: 20 }).until).toBe(20);
+  });
+});
+
+describe('gifts', () => {
+  it('are offered after waves 3, 8, 13 and 18, and one has to be picked before the next wave', () => {
+    expect(Array.from({ length: 20 }, (_, i) => i + 1).filter(giftAfter)).toEqual([3, 8, 13, 18]);
+    let s = standing(beside('marigold', 2, [2, 4, 6, 8, 10]), { elements: ['sun'] });
+    for (let i = 0; i < 3; i++) s = act(s, { type: 'wave' });
+    expect(s.offer).toHaveLength(SIEGE.gifts);
+    expect(actSiege(s, { type: 'wave' }).reason).toMatch(/gift first/);
+    const swapped = act(s, { type: 'swap' });
+    expect(swapped.offer).not.toEqual(s.offer);
+    expect(actSiege(swapped, { type: 'swap' }).ok).toBe(false);
+    const kept = act(s, { type: 'gift', gift: s.offer![0]! });
+    expect(kept.gifts).toEqual([s.offer![0]]);
+    expect(kept.offer).toBe(null);
+    expect(actSiege(kept, { type: 'gift', gift: 'duck' }).ok).toBe(false);
+  });
+
+  it('are only ones the garden can use, never one it has', () => {
+    for (let i = 0; i < 60; i++) {
+      const g = offerFor({ seed: `OFFER${i}`, gifts: ['duck', 'mulch'], elements: ['water', 'sun'], swaps: 1, wave: 9 });
+      expect(new Set(g).size).toBe(3);
+      for (const id of g) {
+        expect(['duck', 'mulch']).not.toContain(id);
+        expect(GIFTS[id].needs === undefined || ['water', 'sun'].includes(GIFTS[id].needs!)).toBe(true);
+        expect(id).not.toBe('purestrain');
+      }
+    }
+    expect(GIFT_IDS.length).toBeGreaterThan(20);
+  });
+
+  it('each change what they say', () => {
+    const one = (kind: DefenderId, level: number, gifts: SiegeState['gifts'], elements: SiegeState['elements'] = ['water']) => { const g = standing([{ id: 1, kind, level, cell: cellAt(4, 4), stopped: 60 }], { gifts, elements }); return statsOf(g, g.placed[0]!); };
+    const frog = DEFENDERS.frog.levels;
+    expect(one('frog', 0, ['wildflowers']).harm).toBeCloseTo(frog[0]!.damage * GIFT.wildflowers, 5);
+    expect(one('frog', 1, ['wildflowers']).harm).toBe(frog[1]!.damage);
+    expect(one('frog', 2, ['pruning']).harm).toBeCloseTo(frog[2]!.damage * GIFT.pruning, 5);
+    expect(one('frog', 0, ['purestrain']).harm).toBeCloseTo(frog[0]!.damage * GIFT.purestrain, 5);
+    expect(one('frog', 0, ['purestrain'], ['water', 'sun']).harm).toBe(frog[0]!.damage);
+    expect(one('frog', 0, ['oldhands']).harm).toBeCloseTo(frog[0]!.damage * (1 + GIFT.oldhands.most), 5);
+    expect(one('frog', 0, ['spring'])).toMatchObject({ slow: GIFT.spring.slow });
+    expect(one('frog', 0, ['mulch']).range).toBeCloseTo(frog[0]!.range + GIFT.mulch, 5);
+    expect(one('hedgehog', 0, ['whetstone']).harm).toBeCloseTo(DEFENDERS.hedgehog.levels[0]!.damage * GIFT.whetstone, 5);
+    expect(one('thrush', 0, ['tailwind']).range).toBeCloseTo(DEFENDERS.thrush.levels[0]!.range + GIFT.tailwind, 5);
+    expect(one('marigold', 0, ['heatwave']).every).toBeCloseTo(DEFENDERS.marigold.levels[0]!.every / GIFT.heatwave, 5);
+    expect(one('toad', 0, ['vigour']).harm).toBeCloseTo(DEFENDERS.toad.levels[0]!.damage * GIFT.vigour, 5);
+    expect(one('bullfrog', 0, ['vigour']).harm).toBe(DEFENDERS.bullfrog.levels[0]!.damage);
+    expect(one('bramble', 0, ['barbs'])).toMatchObject({ harm: 1 + GIFT.barbs, pierce: true });
+    expect(one('bramble', 0, ['hawthorn'])).toMatchObject({ harm: 1 + GIFT.hawthorn, air: 'yes' });
+    expect(one('bramble', 0, ['tangle'])).toMatchObject({ slow: GIFT.tangle.slow });
+    // The duck takes one pest a wave, but not a boss.
+    const ducked = runWave(only(standing([], { gifts: ['duck'] }), 'slug', 'slug'));
+    expect([ducked.leaked, ducked.stopped]).toEqual([1, 1]);
+    // Money, seedlings, frost, wind, and finishing off.
+    const offer = (gift: SiegeState['gifts'][number]) => ({ ...newSiege('MONEYS'), offer: [gift] });
+    expect(act(offer('windfall'), { type: 'gift', gift: 'windfall' }).coins).toBe(newSiege('MONEYS').coins + GIFT.windfall);
+    expect(act(offer('seedbank'), { type: 'gift', gift: 'seedbank' }).seedlings).toBe(SKILLS.gardener.seedlings + GIFT.seedbank);
+    const frost = only(standing([], { gifts: ['firstlight'] }), 'slug'); stepWave(frost);
+    expect(frost.mobs[0]!.max).toBeCloseTo(PESTS.slug.hp * GIFT.firstlight, 5);
+    const still = only(standing([]), 'moth'), wind = only(standing([], { gifts: ['scarecrow'] }), 'moth'); stepWave(still); stepWave(wind);
+    expect(wind.mobs[0]!.d).toBeCloseTo(still.mobs[0]!.d * GIFT.scarecrow, 5);
+    expect(refundOf({ spent: 30 }, { gifts: ['thrift'] })).toBe(30);
+    expect(honeyOf(standing([{ id: 1, kind: 'hive', level: 1, cell: 30 }], { gifts: ['honeyflow'] }))).toBe(Math.floor(DEFENDERS.hive.levels[1]!.honey! * GIFT.honeyflow));
   });
 });
 
@@ -126,11 +403,14 @@ describe('the tech tree', () => {
     s = act(s, { type: 'unlock', element: 'water' });
     s = act(s, { type: 'grow', id: 1, into: 'frog' });
     expect(s.placed[0]).toMatchObject({ kind: 'frog', level: 0, spent: DEFENDERS.bramble.levels[0]!.cost + DEFENDERS.frog.levels[0]!.cost });
+    // Planting it grown in one go costs the same.
+    expect(act({ ...s, placed: [], coins: 50 }, { type: 'plant', cell: cellAt(6, 2), into: 'frog' })).toMatchObject({ coins: 50 - 1 - DEFENDERS.frog.levels[0]!.cost, placed: [{ kind: 'frog' }] });
+    expect(actSiege({ ...s, coins: 3 }, { type: 'plant', cell: cellAt(6, 2), into: 'frog' }).ok).toBe(false);
     // Not yet at its best: no hybrid.
     expect(growthsOf(s, s.placed[0]!)).toEqual([]);
     expect(actSiege(s, { type: 'grow', id: 1, into: 'toad' }).reason).toMatch(/best first/);
     s = act(act(s, { type: 'upgrade', id: 1 }), { type: 'upgrade', id: 1 });
-    expect(growthsOf(s, s.placed[0]!).map((g) => [g.into, g.open])).toEqual([['toad', false], ['dragonfly', false], ['salamander', false]]);
+    expect(growthsOf(s, s.placed[0]!).map((g) => [g.into, g.open])).toEqual([[ELDERS.water, true], ['toad', false], ['dragonfly', false], ['salamander', false]]);
     expect(growthsOf(s, { kind: 'bramble', level: 0 }).map((g) => g.into)).toEqual(['frog', 'hedgehog', 'thrush', 'marigold', 'hive']);
     expect(actSiege(s, { type: 'grow', id: 1, into: 'toad' }).reason).toMatch(/Unlock earth/);
     s = act(s, { type: 'unlock', element: 'earth' });
@@ -170,21 +450,44 @@ describe('a season', () => {
     }
     const coins = s.coins;
     const r = actSiege(s, { type: 'wave' });
-    expect(r.record!.bonus).toBe(SIEGE.waveBonus + SIEGE.perWave);
-    expect(r.record!.interest).toBe(Math.min(SHED_EFFECT.interestCap[0]!, Math.floor(coins * SHED_EFFECT.interest[0]!)));
-    expect(r.state.coins).toBe(coins + r.record!.earned + r.record!.bonus + r.record!.interest + r.record!.honey);
+    expect(r.records![0]!.bonus).toBe(SIEGE.waveBonus + SIEGE.perWave);
+    expect(r.records![0]!.interest).toBe(Math.min(SHED_EFFECT.interestCap[0]!, Math.floor(coins * SHED_EFFECT.interest[0]!)));
+    expect(r.state.coins).toBe(coins + r.records![0]!.earned + r.records![0]!.bonus + r.records![0]!.interest + r.records![0]!.honey);
     s = r.state;
-    while (s.phase === 'build') s = act(s, { type: 'wave' });
+    while (s.phase === 'build') s = wave(s);
     expect(s.records.length).toBeGreaterThan(5);
     expect(actSiege(s, { type: 'wave' }).ok).toBe(false);
   });
 
+  it('goes on after it is won, keeping its score and adding to it', () => {
+    let s = standing(Array.from({ length: H - 2 }, (_, r) => [mid - 1, mid + 1].map((col, i) => ({ id: r * 2 + i + 1, kind: 'owl' as const, level: 2, cell: cellAt(r + 1, col) }))).flat(), { wave: SEASON_WAVES });
+    s = { ...s, seedlings: 500 };
+    expect(actSiege(s, { type: 'playon' }).ok).toBe(false);
+    s = act(s, { type: 'wave' });
+    expect(s.phase).toBe('won');
+    const won = siegeScore(s).total;
+    expect(won).toBe(s.wonWith);
+    s = act(s, { type: 'playon' });
+    expect(s).toMatchObject({ phase: 'build', endless: true, wave: SEASON_WAVES + 1 });
+    expect(siegeScore(s).total).toBe(won);
+    s = act(s, { type: 'wave' });
+    expect(siegeScore(s).total).toBe(won + SIEGE.beyondPoints);
+  });
+
+  it('never scores a season lost above one won at the same level', () => {
+    const base = newSiege('SCORES');
+    const won = siegeScore({ ...base, phase: 'won', seedlings: 1, coins: 0, wave: SEASON_WAVES }).total;
+    const lost = siegeScore({ ...base, phase: 'lost', seedlings: 0, coins: 9999, wave: SEASON_WAVES }).total;
+    expect(lost).toBe((SEASON_WAVES - 1) * SIEGE.wavePoints);
+    expect(won).toBeGreaterThan(lost);
+  });
+
   it('is lost when the seedlings are eaten', () => {
     let s = newSiege('EMPTYS');
-    while (s.phase === 'build') s = act(s, { type: 'wave' });
+    while (s.phase === 'build') s = wave(s);
     expect(s.phase).toBe('lost');
     expect(s.seedlings).toBeLessThanOrEqual(0);
-    expect(s.records.reduce((n, r) => n + r.eaten, 0)).toBe(SIEGE.seedlings);
+    expect(s.records.reduce((n, r) => n + r.eaten, 0)).toBe(SKILLS.gardener.seedlings);
   });
 });
 
@@ -251,8 +554,7 @@ describe('the gardens', () => {
     const route = groundRoute(f, walk);
     expect(route.under.filter(Boolean)).toHaveLength(1);
     // Step a slug along: for a while it is underground, out of reach.
-    const w = newWaveSim(f, 1, [walk], []);
-    w.queue = [{ tick: 0, kind: 'slug' }];
+    const w = only(standing([...wall].map((cell, i) => ({ id: i + 1, kind: 'hive' as const, level: 0, cell })), { map: 'warren' }), 'slug');
     let under = 0;
     while (!w.done) { stepWave(w); if (w.mobs[0] && isUnder(w, w.mobs[0])) under++; }
     expect(under).toBeGreaterThan(0);
@@ -264,18 +566,16 @@ describe('the gardens', () => {
     // Mud: a slug crossing mud takes longer than the same route on lawn would.
     const walk = walkOf(f, new Set())!;
     expect(walk.some((c) => f.terrain[c] === 'mud')).toBe(true);
-    const slow = newWaveSim(f, 1, [walk], []);
-    slow.queue = [{ tick: 0, kind: 'slug' }];
-    runWave(slow);
+    const slow = runWave(only(standing([], { map: 'water' }), 'slug'));
     const len = groundRoute(f, walk).len;
     expect(slow.tick).toBeGreaterThan(Math.ceil(len / PESTS.slug.speed / SIEGE.tick) + 2);
     // Rich soil and the pond bank.
     const rich = f.terrain.indexOf('rich');
     const bank = rich; // the Water Garden's rich soil sits on the ponds' banks
-    const w = newWaveSim(f, 1, [walk], [{ id: 1, kind: 'frog', level: 0, cell: bank }, { id: 2, kind: 'hedgehog', level: 0, cell: bank }]);
-    expect(w.towers[0]!.range).toBeCloseTo(DEFENDERS.frog.levels[0]!.range + SIEGE.richReach);
-    expect(w.towers[0]!.boost).toBe(SIEGE.pondBoost);
-    expect(w.towers[1]!.boost).toBe(1);
+    const on = (kind: DefenderId) => { const g = standing([{ id: 1, kind, level: 0, cell: bank }], { map: 'water' }); return statsOf(g, g.placed[0]!); };
+    expect(on('frog').range).toBeCloseTo(DEFENDERS.frog.levels[0]!.range + SIEGE.richReach);
+    expect(on('frog').harm).toBeCloseTo(DEFENDERS.frog.levels[0]!.damage * SIEGE.pondBoost);
+    expect(on('hedgehog').harm).toBe(DEFENDERS.hedgehog.levels[0]!.damage);
   });
 
   it('send pests in by both gaps in turn, and refuse closing either', () => {
@@ -294,10 +594,14 @@ describe('the gardens', () => {
     expect(plantBlocker(s, f.cellAt(1, left))).toMatch(/close a way/);
   });
 
-  it('reads seasons saved before gardens as the Kitchen Garden', () => {
+  it('reads older saves: before gardens as the Kitchen Garden, before levels as a Gardener', () => {
     const v2 = { ...newSiege('OLDOLD'), v: 2 } as Record<string, unknown>;
     delete v2.map;
-    expect(migrateSiege(v2)).toMatchObject({ v: 3, map: 'kitchen' });
+    expect(migrateSiege(v2)).toMatchObject({ v: 4, map: 'kitchen', skill: 'gardener', gifts: [] });
+    const v3 = { ...newSiege('OLDOLD', 'x', 'warren'), v: 3 } as Record<string, unknown>;
+    for (const k of ['skill', 'gifts', 'offer', 'swaps', 'endless', 'wonWith']) delete v3[k];
+    expect(migrateSiege(v3)).toMatchObject({ v: 4, map: 'warren', skill: 'gardener', gifts: [], offer: null, swaps: 1 });
+    expect(migrateSiege(newSiege('NEWNEW'))).toEqual(newSiege('NEWNEW'));
     expect(migrateSiege({ v: 1, placed: [] })).toBe(null);
     expect(distances(kitchen, new Set())[ENTRY]).toBe(H - 1);
   });
@@ -315,8 +619,8 @@ describe('the economy', () => {
     expect(startWave(s).towers).toHaveLength(0);
     const before = s.coins;
     const r = actSiege(s, { type: 'wave' });
-    expect(r.record!.honey).toBe(DEFENDERS.hive.levels[2]!.honey);
-    expect(r.state.coins).toBe(before + r.record!.earned + r.record!.bonus + r.record!.interest + r.record!.honey);
+    expect(r.records![0]!.honey).toBe(DEFENDERS.hive.levels[2]!.honey);
+    expect(r.state.coins).toBe(before + r.records![0]!.earned + r.records![0]!.bonus + r.records![0]!.interest + r.records![0]!.honey);
   });
 
   it('sells the Shed\'s improvements rank by rank, and each one does what it says', () => {
@@ -333,7 +637,8 @@ describe('the economy', () => {
     expect(interestOn({ ...s, coins: 100 })).toBe(Math.min(SHED_EFFECT.interestCap[3]!, Math.floor(100 * SHED_EFFECT.interest[3]!)));
     // Thorns and the watering can reach into the wave; the cold frame into prices.
     s = act(act(s, { type: 'improve', item: 'thorns' }), { type: 'improve', item: 'can' });
-    expect(startWave(s).mods).toEqual({ thorns: SHED_EFFECT.thorns[1], harm: SHED_EFFECT.harm[1] });
+    const can = standing([{ id: 1, kind: 'bramble', level: 0, cell: 40 }, { id: 2, kind: 'frog', level: 0, cell: 90 }], { shed: s.shed });
+    expect(startWave(can).towers.map((t) => t.stats.harm)).toEqual([SHED_EFFECT.thorns[1], DEFENDERS.frog.levels[0]!.damage * SHED_EFFECT.harm[1]!]);
     s = act(act(s, { type: 'improve', item: 'frame' }), { type: 'improve', item: 'frame' });
     s = act(s, { type: 'plant', cell: kitchen.cellAt(4, 2) });
     s = act(s, { type: 'unlock', element: 'water' });
@@ -343,15 +648,47 @@ describe('the economy', () => {
   });
 
   it('makes sharper thorns stop a slug that plain brambles only scratch', () => {
-    const walk = walkOf(kitchen, new Set())!;
-    const lane = [2, 3, 4].map((r, i) => ({ id: i + 1, kind: 'bramble' as const, level: 0, cell: kitchen.cellAt(r, mid + 1) }));
-    const plain = newWaveSim(kitchen, 8, [walk], lane, { thorns: SHED_EFFECT.thorns[0]!, harm: 1 });
-    plain.queue = [{ tick: 0, kind: 'slug' }];
-    runWave(plain);
-    const sharp = newWaveSim(kitchen, 8, [walk], lane, { thorns: SHED_EFFECT.thorns[3]!, harm: 1 });
-    sharp.queue = [{ tick: 0, kind: 'slug' }];
-    runWave(sharp);
+    const lane = beside('bramble', 0, [2, 3, 4]);
+    const plain = runWave(only(standing(lane, { wave: 8 }), 'slug'));
+    const sharp = runWave(only(standing(lane, { wave: 8, shed: { compost: 0, thorns: 3, frame: 0, can: 0 } }), 'slug'));
     expect(plain.leaked).toBe(1);
     expect(sharp.stopped).toBe(1);
+  });
+});
+
+describe('the season book', () => {
+  it('keeps the best of each garden at each level, and medals for holding it', () => {
+    const won: SiegeState = { ...newSiege('BOOKSS', 'x', 'warren', 'greenthumb'), phase: 'won', seedlings: 12, coins: 40, records: [{ wave: 1, eaten: 3, stopped: 1, leaked: 1, earned: 0, bonus: 0, interest: 0, honey: 0 }] };
+    let book = recordSeason(emptyBook(), won);
+    expect(book.marks.warren!.greenthumb).toEqual({ best: siegeScore(won).total, won: true, clean: false, beyond: 0 });
+    book = recordSeason(book, { ...won, phase: 'lost', seedlings: 0, coins: 5 });
+    expect(book.marks.warren!.greenthumb!.won).toBe(true);
+    expect(book.marks.warren!.greenthumb!.best).toBe(siegeScore(won).total);
+    book = recordSeason(book, { ...won, records: [] });
+    expect(book.marks.warren!.greenthumb!.clean).toBe(true);
+    expect(medals(book)).toEqual({ have: 1, of: MAPS.length * SKILL_IDS.length, clean: 1 });
+    expect(bestEver(book)).toBe(siegeScore(won).total);
+    // Playing on: waves held past the season.
+    book = recordSeason(book, { ...won, endless: true, wonWith: 300, phase: 'lost', wave: 27 });
+    expect(book.marks.warren!.greenthumb!).toMatchObject({ beyond: 6, best: 300 + Math.round(6 * SIEGE.beyondPoints * SKILLS.greenthumb.score) });
+  });
+
+  it('reads bests from before levels, and notes pests met with what comes out of them', () => {
+    expect(migrateBook({ best: 240, maps: { kitchen: 240, warren: 90 } }).marks).toMatchObject({ kitchen: { gardener: { best: 240, won: false } }, warren: { gardener: { best: 90 } } });
+    expect(migrateBook({ best: 120 }).marks.kitchen!.gardener!.best).toBe(120);
+    expect(migrateBook(null)).toEqual(emptyBook());
+    const book = meet(emptyBook(), ['caterpillar', 'greatSnail']);
+    expect([...book.met].sort()).toEqual(['caterpillar', 'greatSnail', 'moth', 'slug', 'snail']);
+    expect(migrateBook(JSON.parse(JSON.stringify(book)))).toEqual(book);
+    expect(meet(book, ['slug'])).toBe(book);
+  });
+
+  it('gives each day its own season, the same for everyone', () => {
+    expect(dailySeason('2026-12-24')).toEqual(dailySeason('2026-12-24'));
+    const days = Array.from({ length: 28 }, (_, i) => dailySeason(`2027-01-${String(i + 1).padStart(2, '0')}`));
+    expect(new Set(days.map((d) => d.map)).size).toBeGreaterThan(4);
+    expect(new Set(days.map((d) => d.skill)).size).toBe(2);
+    const s: SiegeState = { ...newSiege(days[0]!.seed, 'x', days[0]!.map, days[0]!.skill, '2027-01-01'), phase: 'won' };
+    expect(recordSeason(emptyBook(), s).days['2027-01-01']).toBe(siegeScore(s).total);
   });
 });

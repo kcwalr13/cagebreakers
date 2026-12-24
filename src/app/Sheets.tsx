@@ -11,7 +11,8 @@ import { RoundSheet, ToolSheet } from './run/Screens';
 import { BookSheet, StationSheet } from './Scriptorium';
 import { HomeTileSheet } from './Home';
 import { DewHelp } from './dewfall/DewfallScreen';
-import { SiegeHelp, SiegeSeeds, SiegeShed } from './siege/SiegeScreen';
+import { SiegeGarden } from './siege/Gardens';
+import { SiegeGuide, SiegeMenuSheet, SiegePest, SiegePiece, SiegeShed, SiegeWaves } from './siege/Guide';
 import { profile } from './meta';
 import { stationById } from '../content/stations';
 import * as runState from './run/state';
@@ -252,9 +253,13 @@ export function Sheets() {
           : s.kind === 'transfer' ? <TransferSheet />
           : s.kind === 'home-tile' ? <HomeTileSheet at={s.at} />
           : s.kind === 'dew-help' ? <DewHelp />
-          : s.kind === 'siege-help' ? <SiegeHelp />
-          : s.kind === 'siege-seeds' ? <SiegeSeeds />
+          : s.kind === 'siege-guide' ? <SiegeGuide {...(s.tab ? { tab: s.tab } : {})} />
           : s.kind === 'siege-shed' ? <SiegeShed />
+          : s.kind === 'siege-waves' ? <SiegeWaves />
+          : s.kind === 'siege-menu' ? <SiegeMenuSheet />
+          : s.kind === 'siege-pest' ? <SiegePest id={s.id} />
+          : s.kind === 'siege-piece' ? <SiegePiece id={s.id} />
+          : s.kind === 'siege-garden' ? <SiegeGarden map={s.map} />
           : s.kind === 'confirm-new-run' ? <ConfirmNewRun /> : null}
       </div>
     </>

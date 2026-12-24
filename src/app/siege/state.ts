@@ -1,54 +1,92 @@
 /**
- * Garden Siege in the app: the saved season, the piece picked up, strokes of planting, undo while
- * building, and the wave being played. Every rule is asked of src/core/siege; a wave is stepped here
- * only to be shown.
+ * Garden Siege in the app: the saved season (and the day's, in its own place), the brush, the piece
+ * picked up, strokes of planting, undo while building, the wave being played with what the player does
+ * during it, and the season book. Every rule is asked of src/core/siege; a wave is stepped here only to
+ * be shown.
  */
 import { batch, computed, effect, signal } from '@preact/signals';
-import { DEFENDERS, type DefenderId, type Element, ELEMENTS, SHED, SIEGE, type ShedId, WAVES } from '../../content/siege';
+import {
+  type Aim, DEFENDERS, type DefenderId, type Element, ELEMENTS, GIFTS, type GiftId, POWERS, type PowerId, SEASON_WAVES, SHED, SIEGE, type ShedId, type SkillId, skillById,
+} from '../../content/siege';
 import { MAPS, mapById } from '../../content/siege-maps';
+import { type SiegeBook, bestEver, dailySeason, emptyBook, medals, meet, migrateBook, recordSeason } from '../../core/siege/book';
+import type { Pt } from '../../core/siege/field';
+import { type SiegeAction, type SiegeState, type WaveRecord, actSiege, costOf, finishWave, migrateSiege, newSiege, startWave } from '../../core/siege/run';
+import { type SiegeEvent, type WaveMove, type WaveSim, callCoins, canCall, moveNow, powerCharge, powerReady, runWave, stepWave } from '../../core/siege/sim';
+import { waveOf } from '../../core/siege/waves';
 import { normalizeSeed } from '../../core/seed';
-import { type SiegeAction, type SiegeState, type WaveRecord, actSiege, finishWave, migrateSiege, newSiege, siegeScore, startWave } from '../../core/siege/run';
-import { type Strike, type WaveSim, runWave, stepWave } from '../../core/siege/sim';
+import { coachSeen, dismissTip } from '../coach';
+import { today } from '../run/state';
 import { buzz } from '../settings';
 import { play } from '../sound';
 import { freshSeed } from '../state';
 import { readJson, storage, writeJson } from '../storage';
 
 export const SIEGE_KEY = 'cagebreakers.siege';
+export const SIEGE_DAILY_KEY = 'cagebreakers.siege.daily';
 export const SIEGE_BEST_KEY = 'cagebreakers.siege.best';
+export type SiegeSlot = 'main' | 'daily';
+const keyOf = (slot: SiegeSlot) => (slot === 'daily' ? SIEGE_DAILY_KEY : SIEGE_KEY);
 
-function load(): SiegeState | null {
-  // A season from before gardens (v2) carries on in the Kitchen Garden; one from before brambles (v1) is dropped.
-  const s = migrateSiege(readJson<unknown>(SIEGE_KEY));
-  return s && normalizeSeed(s.seed) ? s : null;
+export function loadSiege(slot: SiegeSlot): SiegeState | null {
+  // Seasons from older builds carry on where they can (see migrateSiege); others are dropped.
+  const s = migrateSiege(readJson<unknown>(keyOf(slot)));
+  return s && (slot === 'daily' ? s.day === today() : normalizeSeed(s.seed)) ? s : null;
 }
 
-export const siege = signal<SiegeState | null>(load());
-effect(() => { const s = siege.value; if (s) writeJson(SIEGE_KEY, s); else storage.remove(SIEGE_KEY); });
+/** Which season is open: the player's own, or the day's. */
+export const siegeSlot = signal<SiegeSlot>(readJson<{ slot?: SiegeSlot }>('cagebreakers.siege.slot')?.slot === 'daily' && loadSiege('daily') ? 'daily' : 'main');
+export const siege = signal<SiegeState | null>(loadSiege(siegeSlot.value));
+effect(() => writeJson('cagebreakers.siege.slot', { slot: siegeSlot.value }));
+effect(() => { const s = siege.value, key = keyOf(siegeSlot.peek()); if (s) writeJson(key, s); else storage.remove(key); });
 
-/** The best season's score in each garden (a best from before gardens was in the Kitchen Garden). */
-const savedBest = readJson<{ best?: number; maps?: Record<string, number> }>(SIEGE_BEST_KEY);
-export const siegeBests = signal<Record<string, number>>(savedBest?.maps ?? (savedBest?.best ? { [MAPS[0]!.id]: savedBest.best } : {}));
-export const siegeBest = computed(() => Math.max(0, ...Object.values(siegeBests.value)));
-effect(() => writeJson(SIEGE_BEST_KEY, { best: siegeBest.value, maps: siegeBests.value }));
+export const siegeBook = signal<SiegeBook>(migrateBook(readJson<unknown>(SIEGE_BEST_KEY)));
+effect(() => writeJson(SIEGE_BEST_KEY, siegeBook.value));
+export const siegeBest = computed(() => bestEver(siegeBook.value));
+export const siegeMedals = computed(() => medals(siegeBook.value));
 
-/** A planted piece picked up, by id: its reach shows, and it can be grown, upgraded or sold. */
+/** What a tap on the lawn plants: a bramble, or a bramble already grown into something. */
+export const brush = signal<DefenderId>('bramble');
+/** A planted piece picked up, by id: its reach shows, and it can be grown, upgraded, aimed or sold. */
 export const selected = signal<number | null>(null);
+/** What a held button would do, shown before it's let go: growing the piece in hand into something. */
+export const previewing = signal<DefenderId | null>(null);
 export const siegeMessage = signal<{ text: string; warn: boolean; id: number } | null>(null);
-export const refusedAt = signal<{ cell: number; id: number } | null>(null);
+export const refusedAt = signal<{ cell: number; at: number } | null>(null);
+/** Where a piece being dragged onto the lawn would go. */
+export const ghost = signal<{ cell: number; kind: DefenderId; ok: boolean } | null>(null);
+/** The power being aimed, and the spot under the finger. */
+export const arming = signal<PowerId | null>(null);
+export const aimedAt = signal<Pt | null>(null);
+/** Pieces just planted, grown or upgraded, for the stage to spring up. */
+export const popped: { id: number; cell: number; gold: boolean }[] = [];
 /** Seasons before each change since the last wave, for undo. In memory only. */
 const history = signal<SiegeState[]>([]);
 export const canUndo = computed(() => history.value.length > 0);
 
 /** The wave being played: stepped in the app, finished by the core. */
-export interface Playing { sim: WaveSim; before: SiegeState; id: number; strikes: { s: Strike; until: number }[] }
+export interface Playing {
+  sim: WaveSim;
+  before: SiegeState;
+  id: number;
+  /** What happened since the stage last drew. */
+  events: SiegeEvent[];
+  /** How far along each pest was a tick ago, and how far time has run into the next tick. */
+  prev: Map<number, number>;
+  ahead: number;
+}
 export const playing = signal<Playing | null>(null);
-export const speed = signal<1 | 2 | 4>(1);
+export const speed = signal<1 | 2 | 4>(([1, 2, 4] as const).find((x) => x === readJson<{ x?: number }>('cagebreakers.siege.speed')?.x) ?? 1);
+effect(() => writeJson('cagebreakers.siege.speed', { x: speed.value }));
 export const paused = signal(false);
-/** Bumped every time the wave moves on, so the field redraws. */
-export const frame = signal(0);
-/** The last wave's outcome, shown until something else is. */
-export const lastWave = signal<WaveRecord | null>(null);
+
+/** What the screen says about the wave being played. Changes only when something in it does. */
+export interface Live { wave: number; seedlings: number; coins: number; stopped: number; about: number; coming: number; eaten: number; call: number | null; charge: Record<PowerId, number>; ready: Record<PowerId, boolean> }
+export const live = signal<Live | null>(null);
+/** The last wave's outcome (or waves', called together), shown until something else is. */
+export const lastWaves = signal<WaveRecord[]>([]);
+/** A banner over the garden: a wave coming, a boss, a wave held. */
+export const banner = signal<{ title: string; text: string; id: number; tone: 'wave' | 'boss' | 'held' } | null>(null);
 
 let messageId = 0;
 let messageTimer: ReturnType<typeof setTimeout> | undefined;
@@ -57,19 +95,54 @@ export function saySiege(text: string, warn = false, ms = 2800) {
   clearTimeout(messageTimer);
   messageTimer = setTimeout(() => (siegeMessage.value = null), ms);
 }
+let bannerTimer: ReturnType<typeof setTimeout> | undefined;
+function announce(title: string, text: string, tone: 'wave' | 'boss' | 'held', ms = 1900) {
+  banner.value = { title, text, tone, id: ++messageId };
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => (banner.value = null), ms);
+}
 
-/** A new season, in a garden (by default the one last played). */
-export function startSiege(seed = freshSeed(), map = siege.value?.map ?? MAPS[0]!.id) {
+function putDown() {
+  selected.value = null; playing.value = null; live.value = null; siegeMessage.value = null; lastWaves.value = []; paused.value = false; history.value = [];
+  zoom.value = null; brush.value = 'bramble'; arming.value = null; ghost.value = null; banner.value = null; previewing.value = null;
+}
+
+/** Opens a slot's season without changing it. */
+export function openSiege(slot: SiegeSlot) {
+  if (siegeSlot.value === slot && siege.value) return;
+  batch(() => { siegeSlot.value = slot; siege.value = loadSiege(slot); putDown(); });
+}
+
+/** A new season, in a garden and at a level (by default the ones last played). */
+export function startSiege(seed = freshSeed(), map = siegeBook.value.last.map, skill: SkillId = siegeBook.value.last.skill) {
   batch(() => {
-    siege.value = newSiege(seed, `g${seed}${Date.now().toString(36)}`, mapById(map).id);
-    selected.value = null; playing.value = null; siegeMessage.value = null; lastWave.value = null; paused.value = false; history.value = [];
-    zoom.value = null;
+    siegeSlot.value = 'main';
+    siege.value = newSiege(seed, `g${seed}${Date.now().toString(36)}`, mapById(map).id, skillById(skill).id);
+    siegeBook.value = { ...siegeBook.value, last: { map: mapById(map).id, skill: skillById(skill).id } };
+    putDown();
   });
 }
 
+/** Today's season: carries on where it was left, or starts it. `again` starts it over. */
+export function startDailySiege(again = false) {
+  const day = today(), d = dailySeason(day), saved = loadSiege('daily');
+  batch(() => {
+    siegeSlot.value = 'daily';
+    siege.value = saved && !again ? saved : newSiege(d.seed, `d${day}`, d.map, d.skill, day);
+    putDown();
+  });
+}
+
+/** Starts this season's garden over, at the same level (and, for the day's, the same season). */
+export function startOver() {
+  const s = siege.value;
+  if (!s) return;
+  if (s.day) startDailySiege(true); else startSiege(undefined, s.map, s.skill);
+}
+
 /**
- * How closely the field is looked at: a zoom (1 shows it all) and the drawing's top-left corner in
- * view, for one garden. Null shows the whole field. In memory only.
+ * How closely the field is looked at: a zoom (1 shows it all) and the drawing's middle in view, for one
+ * garden. Null shows the whole field. In memory only.
  */
 export const zoom = signal<{ map: string; z: number; x: number; y: number } | null>(null);
 /** Screen pixels per unit of the drawing with the whole field in view, measured by the field. */
@@ -81,15 +154,15 @@ export function doSiege(a: SiegeAction, cell = -1, undoable = true): boolean {
   if (!s) return false;
   const r = actSiege(s, a);
   if (!r.ok) {
-    if (cell >= 0) refusedAt.value = { cell, id: ++messageId };
-    saySiege(r.reason ?? "That can't be done.", true);
+    if (cell >= 0) refusedAt.value = { cell, at: performance.now() };
+    saySiege(`${r.reason ?? "That can't be done"}.`, true);
     buzz([30, 30, 30]); play('refuse');
     return false;
   }
   batch(() => {
     if (undoable) history.value = [...history.value.slice(-99), s];
     siege.value = r.state;
-    lastWave.value = null;
+    lastWaves.value = [];
   });
   return true;
 }
@@ -98,28 +171,42 @@ export function undo() {
   const h = history.value;
   if (!h.length || playing.value) return;
   batch(() => { siege.value = h[h.length - 1]!; history.value = h.slice(0, -1); selected.value = null; });
-  buzz(5);
+  play('pick'); buzz(5);
 }
 
 /** A stroke of planting brambles: the squares it has passed, and the season before it. */
 let stroke: { seen: Set<number>; before: SiegeState } | null = null;
 
-/** A press on a square: picks up what's there, puts down what's held, or starts planting brambles. */
-export function pressField(cell: number) {
+/** A tap on a tile: plants what the brush holds, or picks up what's there. */
+export function tapField(cell: number) {
   const s = siege.value;
   if (!s || s.phase !== 'build' || playing.value) return;
-  const here = s.placed.find((p) => p.cell === cell);
-  if (here) { selected.value = selected.value === here.id ? null : here.id; return; }
+  const here = s.placed.find((p) => p.cell === cell), with_ = brush.value;
+  if (here) {
+    // A brush holding a defender grows a bramble straight into it.
+    if (here.kind === 'bramble' && with_ !== 'bramble' && open(s, with_)) { if (doSiege({ type: 'grow', id: here.id, into: with_ }, cell)) spring(here.id, cell, true); return; }
+    selected.value = selected.value === here.id ? null : here.id;
+    siegeMessage.value = null;
+    play('pick');
+    return;
+  }
   if (selected.value !== null) { selected.value = null; return; }
-  stroke = { seen: new Set([cell]), before: s };
-  plantAt(cell);
+  plantOne(cell);
 }
 
-/** A tap on a tile: as a press, then a release, so a bramble planted is one undo step. */
-export function tapField(cell: number) {
-  pressField(cell);
-  releaseField();
+const open = (s: SiegeState, kind: DefenderId) => kind === 'bramble' || kind === 'hive' || DEFENDERS[kind].elements.every((e) => s.elements.includes(e));
+function spring(id: number, cell: number, gold: boolean) { popped.push({ id, cell, gold }); play(gold ? 'grow' : 'place'); buzz(gold ? 12 : 5); }
+
+/** Plants what the brush holds on a tile, as one step to undo. */
+export function plantOne(cell: number) {
+  const s = siege.value;
+  if (!s) return;
+  const into = brush.value;
+  if (!open(s, into)) { saySiege(`Unlock ${ELEMENTS[DEFENDERS[into].elements[0]!].name.toLowerCase()} first.`, true); return; }
+  if (doSiege({ type: 'plant', cell, ...(into === 'bramble' ? {} : { into }) }, cell)) spring(s.nextId, cell, into !== 'bramble');
 }
+/** What planting with the brush costs in all. */
+export const brushCost = (s: SiegeState, kind: DefenderId) => costOf('bramble') + (kind === 'bramble' ? 0 : costOf(kind, 0, s));
 
 /**
  * A stroke of planting begins with a drag from an empty tile (putting down anything held). Returns
@@ -130,23 +217,20 @@ export function beginStroke(cell: number): boolean {
   if (!s || s.phase !== 'build' || playing.value || s.placed.some((p) => p.cell === cell)) return false;
   selected.value = null;
   stroke = { seen: new Set([cell]), before: s };
-  plantAt(cell);
+  strokeAt(cell);
   return true;
 }
-
 /** Dragging on: plants brambles on the empty squares the stroke passes. */
 export function dragField(cell: number) {
   if (!stroke || stroke.seen.has(cell)) return;
   stroke.seen.add(cell);
+  strokeAt(cell);
+}
+function strokeAt(cell: number) {
   const s = siege.value;
   if (!s || s.placed.some((p) => p.cell === cell)) return;
-  plantAt(cell);
+  if (doSiege({ type: 'plant', cell }, cell, false)) spring(s.nextId, cell, false);
 }
-
-function plantAt(cell: number) {
-  if (doSiege({ type: 'plant', cell }, cell, false)) { play('place'); buzz(5); }
-}
-
 /** Ends a stroke: everything it planted is one undo step. */
 export function releaseField() {
   if (!stroke) return;
@@ -155,42 +239,83 @@ export function releaseField() {
   if (siege.value !== before) history.value = [...history.value.slice(-99), before];
 }
 
+const held = () => siege.value?.placed.find((p) => p.id === selected.value) ?? null;
 export function growSelected(into: DefenderId) {
-  const id = selected.value;
-  if (id !== null && doSiege({ type: 'grow', id, into })) { play('seal'); buzz(12); }
+  const p = held();
+  if (p && doSiege({ type: 'grow', id: p.id, into })) spring(p.id, p.cell, true);
 }
 export function upgradeSelected() {
-  const id = selected.value;
-  if (id !== null && doSiege({ type: 'upgrade', id })) { play('buy'); buzz(10); }
+  const p = held();
+  if (p && doSiege({ type: 'upgrade', id: p.id })) spring(p.id, p.cell, true);
 }
 export function sellSelected() {
-  const id = selected.value;
-  if (id !== null && doSiege({ type: 'sell', id })) { selected.value = null; play('pick'); }
+  const p = held();
+  if (p && doSiege({ type: 'sell', id: p.id })) { selected.value = null; play('coin'); }
+}
+export function aimSelected(aim: Aim) {
+  const p = held();
+  if (p && doSiege({ type: 'aim', id: p.id, aim })) play('pick');
 }
 export function improveShed(item: ShedId) {
   if (doSiege({ type: 'improve', item })) { play('buy'); buzz([10, 30, 10]); saySiege(`${SHED[item].name}: ${SHED[item].ranks[siege.value!.shed[item]]!}.`); }
 }
 export function unlockElement(e: Element) {
-  if (doSiege({ type: 'unlock', element: e })) {
-    play('seal'); buzz([10, 30, 10]);
-    saySiege(`${ELEMENTS[e].name} unlocked: grow brambles into ${DEFENDERS[ELEMENTS[e].defender].name.toLowerCase()}s.`);
-  }
+  if (!doSiege({ type: 'unlock', element: e })) return;
+  play('gift'); buzz([10, 30, 10]);
+  const kind = ELEMENTS[e].defender;
+  if (siege.value!.placed.some((p) => p.kind === 'bramble')) saySiege(`${ELEMENTS[e].name} unlocked. Tap a bramble beside the path to grow a ${DEFENDERS[kind].name.toLowerCase()}.`, false, 4200);
+  brush.value = 'bramble';
 }
+export function pickGift(gift: GiftId) {
+  if (doSiege({ type: 'gift', gift }, -1, false)) { play('gift'); buzz([10, 30, 10]); history.value = []; saySiege(`${GIFTS[gift].name} is yours for the season.`); }
+}
+export function swapGifts() { if (doSiege({ type: 'swap' }, -1, false)) { play('pick'); history.value = []; } }
+
+/** Pests in the next wave the player hasn't met. */
+export const newPests = computed(() => {
+  const s = siege.value;
+  if (!s || s.phase !== 'build') return [];
+  return waveOf(s, s.wave).map((g) => g.kind).filter((k, i, all) => !siegeBook.value.met.includes(k) && all.indexOf(k) === i);
+});
+
+const describe = (s: SiegeState, wave: number) => {
+  const boss = wave % 10 === 0;
+  return { title: boss ? 'A boss comes' : `Wave ${wave}`, tone: boss ? 'boss' as const : 'wave' as const };
+};
 
 /** Lets the next wave come: it plays out on the field, stepped by `advance`. */
 export function beginWave() {
   const s = siege.value;
   if (!s || s.phase !== 'build' || playing.value) return;
+  if (s.offer) { saySiege('Pick a gift first.', true); return; }
   batch(() => {
-    selected.value = null; lastWave.value = null; paused.value = false; siegeMessage.value = null; history.value = [];
-    playing.value = { sim: startWave(s), before: s, id: ++messageId, strikes: [] };
+    selected.value = null; lastWaves.value = []; paused.value = false; siegeMessage.value = null; history.value = []; ghost.value = null; arming.value = null; previewing.value = null; carry = 0;
+    playing.value = { sim: startWave(s), before: s, id: ++messageId, events: [], prev: new Map(), ahead: 0 };
+    siegeBook.value = meet(siegeBook.value, waveOf(s, s.wave).map((g) => g.kind));
+    if (!coachSeen.value.includes('siege-steps')) dismissTip('siege-steps');
   });
-  play('fall');
+  const d = describe(s, s.wave);
+  announce(d.title, s.wave > SEASON_WAVES ? 'Playing on' : s.wave === SEASON_WAVES ? 'The last of the season' : '', d.tone);
+  refreshLive();
+  play(d.tone === 'boss' ? 'boss' : 'horn');
+}
+
+/** Tells the screen how the wave stands, if anything it shows has changed. */
+function refreshLive() {
+  const p = playing.value;
+  if (!p) { live.value = null; return; }
+  const w = p.sim, step = (x: number) => Math.round(x * 40) / 40;
+  const next: Live = {
+    wave: w.waves[w.waves.length - 1]!.wave, seedlings: Math.max(0, p.before.seedlings - w.eaten), coins: p.before.coins + w.earned, stopped: w.stopped, about: w.mobs.length,
+    coming: w.queue.length - w.next, eaten: Math.min(p.before.seedlings, w.eaten), call: canCall(w) ? callCoins(w) : null,
+    charge: { acorns: step(powerCharge(w, 'acorns')), rain: step(powerCharge(w, 'rain')) }, ready: { acorns: powerReady(w, 'acorns'), rain: powerReady(w, 'rain') },
+  };
+  if (JSON.stringify(next) !== JSON.stringify(live.value)) live.value = next;
 }
 
 /** Moves the wave on by `ms` of real time, at the chosen speed. Returns false once it's over. */
 let carry = 0;
-export function advance(ms: number, now: number): boolean {
+export function advance(ms: number): boolean {
   const p = playing.value;
   if (!p) return false;
   if (paused.value) return true;
@@ -198,15 +323,57 @@ export function advance(ms: number, now: number): boolean {
   let steps = Math.floor(carry);
   carry -= steps;
   // A long gap between frames (the phone slept) doesn't fast-forward more than a few seconds of the wave.
-  steps = Math.min(steps, Math.round(4 / SIEGE.tick));
+  steps = Math.min(steps, Math.round(2 / SIEGE.tick));
   for (let i = 0; i < steps && !p.sim.done; i++) {
+    p.prev = new Map(p.sim.mobs.map((m) => [m.id, m.d]));
     stepWave(p.sim);
-    for (const st of p.sim.strikes) p.strikes.push({ s: st, until: now + 140 });
+    p.events.push(...p.sim.events);
   }
-  p.strikes = p.strikes.filter((x) => x.until > now);
-  frame.value++;
-  if (p.sim.done) { endWave(); return false; }
+  p.ahead = carry;
+  if (steps) { sounds(p.events.slice(-40)); refreshLive(); }
+  // Once the last seedling is gone there's nothing left to defend.
+  if (p.sim.done || p.sim.eaten >= p.before.seedlings) { runWave(p.sim); endWave(); return false; }
   return true;
+}
+
+function sounds(events: readonly SiegeEvent[]) {
+  for (const e of events) {
+    if (e.t === 'eaten') { play('eaten'); buzz([40, 40]); }
+    else if (e.t === 'stopped') play(e.coins >= 10 ? 'boom' : 'pop');
+    else if (e.t === 'sting') play('sting');
+    else if (e.t === 'duck') play('quack');
+  }
+}
+
+/** Uses the armed power on a spot in the garden. */
+export function castAt(at: Pt) {
+  const p = playing.value, power = arming.value;
+  if (!p || !power) return;
+  p.sim.events = [];
+  if (moveNow(p.sim, { do: 'cast', power, at })) { p.events.push(...p.sim.events); play(power === 'rain' ? 'rain' : 'acorns'); buzz([15, 25, 15]); }
+  batch(() => { arming.value = null; aimedAt.value = null; siegeMessage.value = null; });
+  refreshLive();
+}
+export function arm(power: PowerId) {
+  const p = playing.value;
+  if (!p || !powerReady(p.sim, power)) return;
+  arming.value = arming.value === power ? null : power;
+  aimedAt.value = null;
+  if (arming.value) saySiege(`Tap the garden: ${POWERS[power].text.split(':')[1]?.trim() ?? POWERS[power].text}`, false, 3600);
+}
+
+/** Calls the next wave in while this one is still in the garden. */
+export function callNext() {
+  const p = playing.value;
+  if (!p) return;
+  p.sim.events = [];
+  if (!moveNow(p.sim, { do: 'call' })) return;
+  p.events.push(...p.sim.events);
+  const wave = p.sim.waves[p.sim.waves.length - 1]!.wave, d = describe(p.before, wave);
+  siegeBook.value = meet(siegeBook.value, waveOf(p.before, wave).map((g) => g.kind));
+  announce(d.title, 'Called in early', d.tone);
+  play('horn'); buzz(12);
+  refreshLive();
 }
 
 /** Plays the rest of the wave at once. */
@@ -220,23 +387,32 @@ export function finishNow() {
 function endWave() {
   const p = playing.value;
   if (!p) return;
-  const { state, record } = finishWave(p.before, p.sim);
+  const { state, records } = finishWave(p.before, p.sim);
+  const eaten = records.reduce((n, r) => n + r.eaten, 0);
   batch(() => {
     siege.value = state;
-    playing.value = null;
-    lastWave.value = record;
+    playing.value = null; live.value = null; arming.value = null; aimedAt.value = null; banner.value = null; siegeMessage.value = null;
+    lastWaves.value = records;
     carry = 0;
-    if (state.phase !== 'build') siegeBests.value = { ...siegeBests.value, [state.map]: Math.max(siegeBests.value[state.map] ?? 0, siegeScore(state).total) };
+    if (state.phase !== 'build' || state.endless) siegeBook.value = recordSeason(siegeBook.value, state);
   });
   if (state.phase === 'lost') play('lose');
-  else if (state.phase === 'won') play('win');
-  else if (record.eaten) { play('refuse'); buzz([40, 40]); } else play('seal');
+  else if (state.phase === 'won') { play('win'); buzz([20, 40, 20, 40, 60]); }
+  else {
+    if (!eaten) announce('Held', 'Every seedling safe', 'held', 1300);
+    play(eaten ? 'refuse' : 'seal');
+  }
+}
+
+/** Plays on after a season won. */
+export function playOn() {
+  if (doSiege({ type: 'playon' }, -1, false)) { play('horn'); lastWaves.value = []; }
 }
 
 /** Where the season stands, for the title. */
 export const siegeNote = computed(() => {
   const s = siege.value;
-  if (s && s.phase === 'build') return `${mapById(s.map).name}: wave ${s.wave} of ${WAVES.length}, ${s.seedlings} seedlings, ${s.coins} coins.`;
+  if (s && s.phase === 'build') return `${mapById(s.map).name}: wave ${s.wave} of ${SEASON_WAVES}, ${s.seedlings} seedlings, ${s.coins} coins.`;
   return siegeBest.value ? `Best season ${siegeBest.value}.` : '';
 });
 
@@ -247,12 +423,18 @@ if (typeof location === 'object' && new URLSearchParams(location.search).has('te
     act: (a: SiegeAction) => doSiege(a),
     press: tapField,
     start: startSiege,
-    /** Ends a season at once, for the bests. */
-    best: () => siegeBests.value,
+    daily: startDailySiege,
+    book: () => siegeBook.value,
+    forget: () => { siegeBook.value = emptyBook(); },
     wave: beginWave,
     finish: finishNow,
     playing: () => playing.value !== null,
-    /** Sets coins, to try things the season wouldn't afford yet. */
+    /** Records a season finished through `act`, as the app does when a wave ends. */
+    record: () => { siegeBook.value = recordSeason(siegeBook.value, siege.value!); },
+    moves: (): WaveMove[] => playing.value?.sim.moves ?? [],
+    maps: () => MAPS.map((m) => m.id),
+    /** Changes a season's numbers, to try things it wouldn't reach yet. */
     coins: (n: number) => { siege.value = { ...siege.value!, coins: n }; },
+    set: (x: Partial<SiegeState>) => { siege.value = { ...siege.value!, ...x }; },
   };
 }

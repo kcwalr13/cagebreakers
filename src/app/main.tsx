@@ -8,6 +8,7 @@ import { unlockAudio } from './sound';
 import { profile } from './meta';
 import { exposeTestHooks, theme } from './state';
 import './theme.css';
+import './siege/siege.css';
 
 // Look: Botanical, or Night Garden after dark, unless the player picked one; keep the browser chrome in step.
 // Cottage (newsprint in code) and Greenhouse (neon) are light looks bought in the Potting Shed.

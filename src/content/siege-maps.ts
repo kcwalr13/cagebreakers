@@ -35,7 +35,7 @@ export const MAPS: readonly MapDef[] = [
     rows: open(11, 14, 5, 5),
   },
   {
-    id: 'rockery', name: 'The Rockery', shape: 'square', strength: 1, startCoins: 40,
+    id: 'rockery', name: 'The Rockery', shape: 'square', strength: 0.95, startCoins: 40,
     blurb: 'Ridges of rock make a maze already half built. Finish it, and mind the two gates.',
     rows: [
       '......v.....',
@@ -79,7 +79,7 @@ export const MAPS: readonly MapDef[] = [
     ],
   },
   {
-    id: 'twogates', name: 'Two Gates', shape: 'square', strength: 0.65, startCoins: 45,
+    id: 'twogates', name: 'Two Gates', shape: 'square', strength: 0.68, startCoins: 45,
     blurb: 'Two gaps in the hedge. Pests take turns, so the maze must catch both.',
     rows: [
       '..v.......v..',
@@ -123,7 +123,7 @@ export const MAPS: readonly MapDef[] = [
     ],
   },
   {
-    id: 'warren', name: 'The Warren', shape: 'square', strength: 0.6, startCoins: 40,
+    id: 'warren', name: 'The Warren', shape: 'square', strength: 0.64, startCoins: 40,
     blurb: 'Pests that step on a rabbit hole come up out of its partner. Steer them over the low ones to send them back up.',
     rows: [
       '......v.....',
@@ -145,12 +145,12 @@ export const MAPS: readonly MapDef[] = [
     ],
   },
   {
-    id: 'greatlawn', name: 'The Great Lawn', shape: 'square', strength: 1, startCoins: 50,
+    id: 'greatlawn', name: 'The Great Lawn', shape: 'square', strength: 0.86, startCoins: 50,
     blurb: 'Sixteen squares by twenty-two. Pinch to look closer.',
     rows: open(16, 22, 7, 8).map((row, r) => (r === 6 || r === 15 ? row.slice(0, 4) + '+' + row.slice(5, 11) + '+' + row.slice(12) : row)),
   },
   {
-    id: 'honeycomb', name: 'The Honeycomb', shape: 'hex', strength: 0.9, startCoins: 50,
+    id: 'honeycomb', name: 'The Honeycomb', shape: 'hex', strength: 0.84, startCoins: 50,
     blurb: 'A great field of hexagons, with rocks, a pond and a muddy patch.',
     rows: [
       '.......v.......',

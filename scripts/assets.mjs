@@ -72,6 +72,11 @@ const used = {
   siege: 'crenulated-shield', beetle: 'scarab-beetle', moth: 'butterfly', aphids: 'spotted-bug', aphid: 'long-antennae-bug', greatSnail: 'spiked-snail',
   marigold: 'sunflower', toad: 'toad-teeth', dragonfly: 'dragonfly', bumblebee: 'bee', mantis: 'praying-mantis',
   play: 'play-button', pause: 'pause-button', fast: 'fast-forward-button', upgrade: 'upgrade', bramble: 'thorny-vine', salamander: 'salamander', owl: 'barn-owl',
+  // Garden Siege's gifts, powers and levels
+  gWindfall: 'coins-pile', gHoneyflow: 'dripping-honey', gThrift: 'recycle', gGleaning: 'wheat', gSeedbank: 'plant-seed', gBarbs: 'barbed-sun', gTangle: 'vines', gHawthorn: 'elderberry',
+  gSpring: 'water-splash', gWhetstone: 'stone-stack', gTailwind: 'wind-slap', gHeatwave: 'sunbeams', gCompanions: 'flowers', gOldhands: 'ribbon-medal', gWildflowers: 'daisy',
+  gPruning: 'gardening-shears', gMulch: 'ground-sprout', gPurestrain: 'dna1', gVigour: 'beanstalk', gFirstlight: 'snowflake-1', gScarecrow: 'scarecrow', gDuck: 'duck', gNightshade: 'poison-bottle',
+  gOak: 'oak', sound: 'sound-on', acorns: 'acorn', rain: 'heavy-rain', aim: 'on-target', call: 'trumpet-flag', guide: 'open-book', medal: 'laurels', endless: 'infinity', daily: 'calendar', swap: 'cycle', sprout: 'sprout',
   // Garden Siege's gardens and economy: the Shed and its improvements, honey, interest, zoom
   shed: 'wood-cabin', compost: 'fertilizer-bag', thorns: 'thorn-helix', frame: 'greenhouse', can: 'watering-can', honey: 'honey-jar',
   interest: 'piggy-bank', zoomIn: 'expand', zoomOut: 'contract', gardens: 'treasure-map', hex: 'honeycomb',

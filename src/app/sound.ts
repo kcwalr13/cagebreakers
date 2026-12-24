@@ -4,13 +4,14 @@
  */
 import { settings } from './settings';
 
-export type Cue = 'place' | 'buy' | 'seal' | 'shatter' | 'refuse' | 'fall' | 'win' | 'lose' | 'pick';
+export type Cue = 'place' | 'buy' | 'seal' | 'shatter' | 'refuse' | 'fall' | 'win' | 'lose' | 'pick'
+  | 'grow' | 'pop' | 'boom' | 'coin' | 'horn' | 'boss' | 'eaten' | 'sting' | 'quack' | 'acorns' | 'rain' | 'gift';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 const lastPlayed = new Map<Cue, number>();
 /** The fewest milliseconds between two plays of a cue, so quick moves stay a murmur. */
-const SPACING: Partial<Record<Cue, number>> = { place: 40, shatter: 80 };
+const SPACING: Partial<Record<Cue, number>> = { place: 40, shatter: 80, pop: 70, sting: 160, eaten: 120, boom: 200 };
 
 function audio(): AudioContext | null {
   if (ctx) return ctx;
@@ -75,6 +76,19 @@ export function play(cue: Cue) {
     case 'refuse': tone(a, 196, t, 0.12, 'triangle', 0.18); tone(a, 185, t + 0.09, 0.12, 'triangle', 0.14); break;
     case 'fall': tone(a, 220, t, 0.25, 'sine', 0.16, 110); break;
     case 'pick': tone(a, 988, t, 0.12, 'sine', 0.16); tone(a, 1319, t + 0.07, 0.18, 'sine', 0.12); break;
+    // Garden Siege: a garden at work, kept soft enough to play over an engine.
+    case 'grow': noise(a, t, 0.07, 0.22, 'lowpass', 900); [392, 523, 659].forEach((f, i) => tone(a, f, t + i * 0.05, 0.16, 'triangle', 0.12)); break;
+    case 'pop': tone(a, 620, t, 0.07, 'sine', 0.13, 300); break;
+    case 'boom': noise(a, t, 0.3, 0.5, 'lowpass', 420); tone(a, 110, t, 0.35, 'sine', 0.26, 46); break;
+    case 'coin': tone(a, 1319, t, 0.07, 'square', 0.05); tone(a, 1760, t + 0.06, 0.14, 'square', 0.045); break;
+    case 'horn': [196, 294].forEach((f, i) => tone(a, f, t + i * 0.13, 0.26, 'sawtooth', 0.055)); break;
+    case 'boss': [131, 123, 98].forEach((f, i) => tone(a, f, t + i * 0.17, 0.4, 'sawtooth', 0.075)); noise(a, t, 0.5, 0.2, 'lowpass', 260); break;
+    case 'eaten': noise(a, t, 0.09, 0.45, 'bandpass', 700); tone(a, 330, t + 0.02, 0.2, 'triangle', 0.16, 165); break;
+    case 'sting': tone(a, 1480, t, 0.12, 'sawtooth', 0.035, 740); break;
+    case 'quack': tone(a, 420, t, 0.09, 'sawtooth', 0.08, 300); tone(a, 400, t + 0.12, 0.11, 'sawtooth', 0.08, 260); break;
+    case 'acorns': for (let i = 0; i < 6; i++) { noise(a, t + i * 0.045, 0.05, 0.4, 'bandpass', 500 + i * 90); tone(a, 180 + i * 14, t + i * 0.045, 0.08, 'triangle', 0.12); } break;
+    case 'rain': noise(a, t, 0.9, 0.22, 'highpass', 3200); noise(a, t + 0.1, 0.7, 0.18, 'bandpass', 1500); break;
+    case 'gift': [523, 659, 784, 988].forEach((f, i) => tone(a, f, t + i * 0.07, 0.5, 'sine', 0.14)); break;
     case 'win': [523, 659, 784, 1047].forEach((f, i) => tone(a, f, t + i * 0.11, 0.35, 'sine', 0.18)); break;
     case 'lose': [392, 330, 262].forEach((f, i) => tone(a, f, t + i * 0.16, 0.4, 'triangle', 0.14)); break;
   }

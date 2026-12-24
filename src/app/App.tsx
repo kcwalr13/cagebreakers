@@ -18,15 +18,18 @@ import { Sheets } from './Sheets';
 import { selection as toySelection } from './state';
 import { TokenSvg } from './Token';
 import { ToyScreen } from './Toy';
+import { Covers } from './Covers';
 import { mode } from './mode';
 import { DewBookScreen, DewfallScreen } from './dewfall/DewfallScreen';
 import { DAILY_SIZES, bookTotals, carryOn, dewProfile, openDaily, openPuzzle } from './dewfall/state';
 import { CHAPTERS, DAILY as DEW_DAILY } from '../content/dewfall';
 import { dailyId, dailyStreak, nextInBook, puzzleName } from '../core/dewfall/play';
-import { SiegeScreen, pestLine, waveKinds } from './siege/SiegeScreen';
+import { SiegeScreen } from './siege/SiegeScreen';
+import { GardenPicture, pestLine, waveKinds } from './siege/Portrait';
 import { SiegeGardens } from './siege/Gardens';
-import { siege, siegeBest } from './siege/state';
-import { WAVES } from '../content/siege';
+import { loadSiege, openSiege, siege, siegeBest, siegeBook, siegeMedals, startDailySiege } from './siege/state';
+import { SEASON_WAVES, skillById } from '../content/siege';
+import { dailySeason } from '../core/siege/book';
 import { MAPS, mapById } from '../content/siege-maps';
 
 function Ghost() {
@@ -149,26 +152,31 @@ function DewMenu() {
   );
 }
 
-/** The title's menu for Garden Siege: carry on, choose a garden, how to play. */
+/** The title's menu for Garden Siege: carry on, choose a garden, the season of the day, the field guide. */
 function SiegeMenu() {
-  const s = siege.value;
-  const live = s && s.phase === 'build' ? s : null;
-  const best = siegeBest.value ? ` Best season ${siegeBest.value}.` : '';
+  void siege.value;
+  const main = loadSiege('main'), going = main && main.phase === 'build' && (main.wave > 1 || main.placed.length || main.elements.length) ? main : null;
+  const day = today(), d = dailySeason(day), daily = loadSiege('daily'), best = siegeBook.value.days[day], medal = siegeMedals.value, now = new Date();
   return (
     <nav class="title-menu">
-      {live ? (
-        <button class="menu-card primary" onClick={() => (screen.value = 'siege')}>
-          <span class="mc-title"><Icon name="siege" class="ico inline-ico big" /> Keep defending</span>
-          <span class="mc-sub">{mapById(live.map).name}, wave {live.wave} of {WAVES.length} next: {pestLine(waveKinds(live.wave))}. {live.seedlings} seedlings, {live.coins} coins.</span>
+      {going ? (
+        <button class="menu-card primary pictured" onClick={() => { openSiege('main'); screen.value = 'siege'; }}>
+          <GardenPicture map={mapById(going.map)} width={76} height={92} placed={going.placed} seedlings={going.seedlings} />
+          <span class="mc-text"><span class="mc-title">Keep defending</span>
+            <span class="mc-sub">{mapById(going.map).name}, {skillById(going.skill).name}. Wave {going.wave}{going.endless ? '' : ` of ${SEASON_WAVES}`} next: {pestLine(waveKinds(going, going.wave))}. {going.seedlings} seedlings.</span></span>
         </button>
       ) : null}
-      <button class={`menu-card${live ? '' : ' primary'}`} onClick={() => (screen.value = 'siegemaps')}>
-        <span class="mc-title"><Icon name="gardens" class="ico inline-ico big" /> {live ? 'Another garden' : 'Choose a garden'}</span>
-        <span class="mc-sub">{MAPS.length} gardens to hold through {WAVES.length} waves: open lawns, rockeries, ponds, rabbit holes and hexagons. Plant brambles to make the pests walk the long way round.{best}</span>
+      <button class={`menu-card${going ? '' : ' primary'}`} onClick={() => (screen.value = 'siegemaps')}>
+        <span class="mc-title"><Icon name="gardens" class="ico inline-ico big" /> {going ? 'Another garden' : 'Choose a garden'}</span>
+        <span class="mc-sub">{medal.have ? `${medal.have} of ${medal.of} medals: ${MAPS.length} gardens, each at four levels.` : `${MAPS.length} gardens, each at four levels, from Sprout to Master Gardener. Every season brings its own waves and gifts.`}{siegeBest.value ? ` Best season ${siegeBest.value}.` : ''}</span>
       </button>
-      <button class="menu-card" onClick={() => (sheet.value = { kind: 'siege-help' })}>
-        <span class="mc-title"><Icon name="help" class="ico inline-ico big" /> How to play</span>
-        <span class="mc-sub">Brambles, elements, layers, gardens and coins, on one page.</span>
+      <button class="menu-card" onClick={() => { startDailySiege(); screen.value = 'siege'; }}>
+        <span class="mc-title"><Icon name="daily" class="ico inline-ico big" /> Siege of the day <span class="mc-date">{now.getDate()} {MONTHS[now.getMonth()]}</span></span>
+        <span class="mc-sub">{mapById(d.map).name} as a {skillById(d.skill).name}, the same for everyone. {daily?.phase === 'build' && (daily.wave > 1 || daily.placed.length) ? `You're at wave ${daily.wave}.` : best !== undefined ? `Your best today: ${best}.` : 'A new one tomorrow.'}</span>
+      </button>
+      <button class="menu-card" onClick={() => (sheet.value = { kind: 'siege-guide', tab: 'how' })}>
+        <span class="mc-title"><Icon name="guide" class="ico inline-ico big" /> Field guide</span>
+        <span class="mc-sub">How to play, every defender, and what stops every pest.</span>
       </button>
     </nav>
   );
@@ -191,13 +199,9 @@ function Title() {
         <span class="wm-twist" aria-hidden="true">Twist</span>
       </h1>
       <Vine />
-      <div class="seg mode-seg" role="group" aria-label="Game">
-        <button aria-pressed={mode.value === 'garden'} onClick={() => (mode.value = 'garden')}>Number Garden</button>
-        <button aria-pressed={mode.value === 'dewfall'} onClick={() => (mode.value = 'dewfall')}><Icon name="dewfall" class="ico inline-ico" /> Dewfall</button>
-        <button aria-pressed={mode.value === 'siege'} onClick={() => (mode.value = 'siege')}><Icon name="siege" class="ico inline-ico" /> Garden Siege</button>
-      </div>
+      <Covers />
       <p class="tagline">{mode.value === 'dewfall' ? 'A slug crossed the garden in the night. Read the dew, and find its one trail.'
-        : mode.value === 'siege' ? 'Wave after wave of pests, and a garden to hold. Make them walk the long way round.'
+        : mode.value === 'siege' ? 'Plant a maze, grow defenders, hold the garden.'
           : `A number garden, grown over ${RUN.rounds} weeks.`}</p>
       <div class="spacer" />
       {mode.value === 'dewfall' ? <DewMenu /> : mode.value === 'siege' ? <SiegeMenu /> : <nav class="title-menu">

@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- Every garden, with a sample maze in it: npx vite, then open /lab/gardens.html?look=night -->
+<meta charset="utf-8"><title>Garden Siege gardens</title>
+<style>body{margin:0;display:flex;flex-wrap:wrap;gap:8px;padding:8px}canvas{display:block}</style>
+<script type="module">
+import { MAPS } from '/src/content/siege-maps.ts';
+import { fieldOf, walksOf } from '/src/core/siege/field.ts';
+import { drawGround, drawHedges, geoOf, LOOKS, X, Y, CELL, bedSpots, sproutAt } from '/src/app/siege/scene.ts';
+import { drawCreature } from '/src/app/siege/art.ts';
+const q=new URLSearchParams(location.search), look=LOOKS[q.get('look')??'botanical'], only=q.get('map');
+document.body.style.background=look.night?'#11170F':'#E6E9D8';
+const KINDS=['frog','hedgehog','thrush','marigold','toad','owl','dragonfly','mantis','salamander','bumblebee','bullfrog','porcupine','kestrel','sunflower','hive'];
+for(const m of MAPS){ if(only&&m.id!==only)continue;
+  const f=fieldOf(m),{vw,vh}=geoOf(f),k=only?2:Number(q.get('k')??0.8),c=document.createElement('canvas');c.width=vw*k;c.height=vh*k;document.body.append(c);
+  const g=c.getContext('2d');g.scale(k,k);
+  const blocked=new Set(),placed=[];let id=1;
+  if(!q.has('bare')) for(let r=2,i=0;r<f.h-3;r+=3,i++) for(let x=0;x<f.w;x++){ if(x===(i%2?0:f.w-1))continue; const cell=f.cellAt(r,x); if(!f.plantable(cell))continue; blocked.add(cell); if(!walksOf(f,blocked)){blocked.delete(cell);continue;} placed.push({id:id++,kind:(id%4===0||id%9===0)?KINDS[(id*7)%15]:'bramble',level:id%3,cell}); }
+  drawGround(g,f,look,walksOf(f,blocked)); drawHedges(g,f,look,placed);
+  for(const p of placed) if(p.kind!=='bramble'){const a=f.mids[p.cell];g.save();g.translate(X(a.x),Y(a.y));g.scale(.36,.36);if(p.kind!=='hive')g.rotate((p.id%4)*Math.PI/2);drawCreature(g,p.kind,.2,p.level);g.restore();}
+  bedSpots(f,20).forEach(s=>sproutAt(g,look,s.x,s.y,.85));
+}
+document.title='ready';
+</script>
