@@ -1,8 +1,8 @@
 /**
  * A Garden Siege field, built from a garden's map: squares or hexagons, what lies on each (lawn,
  * rock, pond, mud, rich soil, rabbit holes), the gaps pests come in by and the gates to the bed.
- * Also the way pests walk (a shortest way to the nearest gate around whatever is planted) and the
- * straight line pests fly.
+ * Also the way pests walk (a shortest way to the nearest gate around whatever is planted, or to a rabbit
+ * hole that gets them out when they're walled in) and the straight line pests fly.
  *
  * Positions are in tile widths: neighbouring tiles' middles are 1 apart. Square tile (r, k) has its
  * middle at (k + 0.5, r + 0.5). Hexagons point up, odd rows shifted right by half a tile ("odd-r"):
@@ -29,6 +29,8 @@ export interface Field {
   exits: readonly number[];
   /** Each rabbit hole's other end, or -1. */
   holeTo: readonly number[];
+  /** Every rabbit hole. */
+  holes: readonly number[];
   /** Neighbours along an edge. */
   nbrs: readonly (readonly number[])[];
   /** For each of a tile's neighbours, in the same order, the tile straight beyond it, or -1. */
@@ -69,6 +71,7 @@ export function fieldOf(map: MapDef | string): Field {
     const ends = [...chars].flatMap((ch, c) => (ch === digit ? [c] : []));
     if (ends.length === 2) { holeTo[ends[0]!] = ends[1]!; holeTo[ends[1]!] = ends[0]!; }
   }
+  const holes = holeTo.flatMap((to, c) => (to >= 0 ? [c] : []));
   const hex = m.shape === 'hex';
   const centre = (c: number): Pt => {
     const r = rowOf(c), k = colOf(c);
@@ -92,7 +95,7 @@ export function fieldOf(map: MapDef | string): Field {
   const plantable = (c: number) => (terrain[c] === 'lawn' || terrain[c] === 'rich') && !entryCells.has(c) && !exitCells.has(c);
   const size: Pt = hex ? { x: w + 0.5, y: (h - 1) * HEX_ROW + 2 * HEX_RADIUS } : { x: w, y: h };
   f = {
-    map: m, shape: m.shape, w, h, cells, terrain, entries: entries.map((k) => cellAt(0, k)), exits, holeTo, nbrs, beyond, mids, size,
+    map: m, shape: m.shape, w, h, cells, terrain, entries: entries.map((k) => cellAt(0, k)), exits, holeTo, holes, nbrs, beyond, mids, size,
     rowOf, colOf, cellAt, centre: (c) => mids[c]!, walkable, plantable,
     start: (e) => ({ x: mids[e]!.x, y: -0.6 }),
     end: (x) => ({ x: mids[x]!.x, y: size.y + 0.6 }),
@@ -117,8 +120,31 @@ export function distances(f: Field, blocked: ReadonlySet<number>): number[] {
   return dist;
 }
 
+const NONE: ReadonlySet<number> = new Set();
+
 /**
- * A shortest way from a tile to the nearest gate. On squares it keeps straight where it can, else heads
+ * Steps from each tile to a gate, on foot where that can be done. Where it can't, the steps to a rabbit hole
+ * that gets a pest out, and on from its other end: through as few holes as will do, then the shortest way.
+ * Holes in `used` are no help, since a pest takes each pair once. -1 where there's no way out at all.
+ */
+export function stepsOut(f: Field, blocked: ReadonlySet<number>, used: ReadonlySet<number> = NONE): number[] {
+  const dist = distances(f, blocked);
+  for (;;) {
+    const doors = f.holes.filter((h) => dist[h]! < 0 && !used.has(h) && dist[f.holeTo[h]!]! >= 0);
+    if (!doors.length) return dist;
+    // Every step costs one, so tiles are settled in rings of equal distance.
+    const rings: number[][] = [];
+    for (const h of doors) (rings[dist[f.holeTo[h]!]! + 1] ??= []).push(h);
+    for (let d = 0; d < rings.length; d++) for (const c of rings[d] ?? []) {
+      if (dist[c]! >= 0) continue;
+      dist[c] = d;
+      for (const n of f.nbrs[c]!) if (dist[n]! < 0 && !blocked.has(n) && f.walkable(n)) (rings[d + 1] ??= []).push(n);
+    }
+  }
+}
+
+/**
+ * A shortest way from a tile to the nearest gate, or to the hole it has to leave by. On squares it keeps straight where it can, else heads
  * down, else the leftmost. Hexagons have no straight down, so going down it zigzags about the nearest
  * gate's line instead of running off at a slant (keeping straight only along a row).
  */
@@ -128,6 +154,7 @@ function pathFrom(f: Field, from: number, dist: readonly number[], dir0: Pt): nu
   const hex = f.shape === 'hex';
   while (dist[c] !== 0) {
     const options = f.nbrs[c]!.filter((n) => dist[n] === dist[c]! - 1);
+    if (!options.length) break; // A hole that's the only way on.
     const vec = (n: number) => { const a = f.mids[c]!, b = f.mids[n]!; return { x: b.x - a.x, y: b.y - a.y }; };
     const goal = hex ? f.mids[f.exits.reduce((best, x) => (Math.abs(f.mids[x]!.x - f.mids[c]!.x) < Math.abs(f.mids[best]!.x - f.mids[c]!.x) ? x : best))]!.x : 0;
     const score = (n: number) => {
@@ -145,30 +172,38 @@ function pathFrom(f: Field, from: number, dist: readonly number[], dir0: Pt): nu
 
 /**
  * The tiles a pest coming in by entry `e` walks: a shortest way to the nearest gate around what's
- * planted. Pests don't know about rabbit holes: one that steps on a hole drops in and comes up out of
- * the other end, once for each pair, and walks on from there. So a way over a hole near the bed can
- * send pests back up the garden, and one over a hole near the gap sends them ahead. Null when the way
- * is closed.
+ * planted. Pests make for a rabbit hole only when they're walled in and it gets them out, but one that
+ * steps on a hole drops in all the same and comes up out of the other end, once for each pair, and walks
+ * on from there. So a way over a hole near the bed can send pests back up the garden, and one over a hole
+ * near the gap sends them ahead. A hole they could never get out from again is walked over. Null when
+ * there's no way out, on foot or by a hole.
  */
-export function walkOf(f: Field, blocked: ReadonlySet<number>, e = 0, dist = distances(f, blocked)): number[] | null {
+export function walkOf(f: Field, blocked: ReadonlySet<number>, e = 0, first = stepsOut(f, blocked)): number[] | null {
   const entry = f.entries[e]!;
-  if (blocked.has(entry) || dist[entry]! < 0) return null;
+  if (blocked.has(entry) || first[entry]! < 0) return null;
   const used = new Set<number>();
   const out: number[] = [];
-  let leg = pathFrom(f, entry, dist, { x: 0, y: 1 });
+  let dist = first, leg = pathFrom(f, entry, dist, { x: 0, y: 1 });
   for (;;) {
-    const at = leg.findIndex((c) => f.holeTo[c]! >= 0 && !used.has(c) && dist[f.holeTo[c]!]! >= 0);
+    let next = dist;
+    const at = leg.findIndex((c) => {
+      const to = f.holeTo[c]!;
+      if (to < 0 || used.has(c)) return false;
+      next = stepsOut(f, blocked, new Set([...used, c, to]));
+      return next[to]! >= 0;
+    });
     if (at < 0) { out.push(...leg); return out; }
     const hole = leg[at]!, to = f.holeTo[hole]!;
     used.add(hole); used.add(to);
     out.push(...leg.slice(0, at + 1));
+    dist = next;
     leg = pathFrom(f, to, dist, { x: 0, y: 1 });
   }
 }
 
-/** Every entry's way. Null when any entry's way is closed. */
+/** Every entry's way. Null when any entry has no way out. */
 export function walksOf(f: Field, blocked: ReadonlySet<number>): number[][] | null {
-  const dist = distances(f, blocked);
+  const dist = stepsOut(f, blocked);
   const out: number[][] = [];
   for (let e = 0; e < f.entries.length; e++) {
     const walk = walkOf(f, blocked, e, dist);
@@ -184,47 +219,71 @@ const LEAP = 3;
 /**
  * The tiles a hopping pest passes from entry `e`: like walking, but it may leap straight over one
  * planted tile onto a free one beyond, wherever that saves it the most steps, up to `most` times. A wall
- * two plants thick stops it. It clears rabbit holes in its stride. Rock and ponds can't be leapt.
+ * two plants thick stops it. It clears rabbit holes in its stride, and goes down one only when neither its
+ * legs nor its leaps can get it to a gate. It never leaps into a hole, so one plant all round shuts a hole to
+ * it as well. Rock and ponds can't be leapt.
  */
 export function hopOf(f: Field, blocked: ReadonlySet<number>, e = 0, most = Infinity): number[] | null {
+  const entry = f.entries[e]!;
+  return blocked.has(entry) ? null : hopFrom(f, blocked, entry, Math.min(most, f.h), NONE);
+}
+
+function hopFrom(f: Field, blocked: ReadonlySet<number>, from: number, leaps: number, used: ReadonlySet<number>): number[] | null {
   const free = (c: number) => c >= 0 && f.walkable(c) && !blocked.has(c);
-  // With `n` leaps left, the steps from each tile to a gate; the leaps of one table land in the one before it.
-  const tables: number[][] = [];
-  const leaps = Math.min(most, f.h);
-  for (let n = 0; n <= leaps; n++) {
-    const dist = new Array<number>(f.cells).fill(Infinity), below = tables[n - 1];
-    // Steps are few and small, so tiles are settled in rings of equal distance.
-    const rings: number[][] = [[]];
-    const reach = (c: number, d: number) => { if (d < dist[c]!) { dist[c] = d; (rings[d] ??= []).push(c); } };
-    for (const x of f.exits) if (free(x)) reach(x, 0);
-    if (below) for (let c = 0; c < f.cells; c++) if (free(c)) f.nbrs[c]!.forEach((x, i) => { const b = f.beyond[c]![i]!; if (blocked.has(x) && free(b) && below[b]! < Infinity) reach(c, below[b]! + LEAP); });
-    for (let d = 0; d < rings.length; d++) for (const c of rings[d] ?? []) if (dist[c] === d) for (const x of f.nbrs[c]!) if (free(x)) reach(x, d + 1);
-    tables.push(dist);
+  // What it makes for, and the steps still to go from there: the gates, or failing that the holes that lead out.
+  let goals = new Map<number, number>(f.exits.filter(free).map((x) => [x, 0]));
+  let tables = hopTables(f, blocked, goals, leaps);
+  if (tables[leaps]![from] === Infinity) {
+    goals = new Map(f.holes.filter((h) => !used.has(h)).flatMap((h) => {
+      const to = f.holeTo[h]!, on = stepsOut(f, blocked, new Set([...used, h, to]))[to]!;
+      return on >= 0 ? [[h, on + 1] as const] : [];
+    }));
+    tables = hopTables(f, blocked, goals, leaps);
+    if (tables[leaps]![from] === Infinity) return null;
   }
-  let c = f.entries[e]!, n = leaps;
-  if (!free(c) || tables[n]![c] === Infinity) return null;
+  let c = from, n = leaps;
   const out = [c];
   let dir: Pt = { x: 0, y: 1 };
-  while (tables[n]![c]! > 0) {
-    const from = f.mids[c]!, dist = tables[n]!, below = tables[n - 1];
+  while (tables[n]![c]! !== goals.get(c)) {
+    const at = f.mids[c]!, dist = tables[n]!, below = tables[n - 1];
     let best = -1, bestScore = -Infinity, leapt = false;
     const consider = (x: number, leap: boolean) => {
-      const v = { x: f.mids[x]!.x - from.x, y: f.mids[x]!.y - from.y }, len = Math.hypot(v.x, v.y);
+      const v = { x: f.mids[x]!.x - at.x, y: f.mids[x]!.y - at.y }, len = Math.hypot(v.x, v.y);
       const score = (Math.abs(v.x / len - dir.x) < 1e-6 && Math.abs(v.y / len - dir.y) < 1e-6 ? 10 : 0) + (v.y / len) * 2 - (leap ? 1 : 0) - Math.abs(v.x) * 0.1;
       if (score > bestScore || (score === bestScore && x < best)) { best = x; bestScore = score; leapt = leap; }
     };
     f.nbrs[c]!.forEach((x, i) => {
       if (free(x)) { if (dist[x] === dist[c]! - 1) consider(x, false); return; }
       const b = f.beyond[c]![i]!;
-      if (below && blocked.has(x) && free(b) && below[b] === dist[c]! - LEAP) consider(b, true);
+      if (below && blocked.has(x) && free(b) && f.holeTo[b]! < 0 && below[b] === dist[c]! - LEAP) consider(b, true);
     });
-    const v = { x: f.mids[best]!.x - from.x, y: f.mids[best]!.y - from.y }, len = Math.hypot(v.x, v.y);
+    const v = { x: f.mids[best]!.x - at.x, y: f.mids[best]!.y - at.y }, len = Math.hypot(v.x, v.y);
     dir = { x: v.x / len, y: v.y / len };
     out.push(best);
     c = best;
     if (leapt) n--;
   }
-  return out;
+  const to = f.holeTo[c]!;
+  if (goals.get(c) === 0) return out;
+  const on = hopFrom(f, blocked, to, n, new Set([...used, c, to]));
+  return on && [...out, ...on];
+}
+
+/** With each number of leaps left, the steps from every tile to a goal (and from there on); the leaps of one table land in the one before it. */
+function hopTables(f: Field, blocked: ReadonlySet<number>, goals: ReadonlyMap<number, number>, leaps: number): number[][] {
+  const free = (c: number) => c >= 0 && f.walkable(c) && !blocked.has(c);
+  const tables: number[][] = [];
+  for (let n = 0; n <= leaps; n++) {
+    const dist = new Array<number>(f.cells).fill(Infinity), below = tables[n - 1];
+    // Steps are few and small, so tiles are settled in rings of equal distance.
+    const rings: number[][] = [[]];
+    const reach = (c: number, d: number) => { if (d < dist[c]!) { dist[c] = d; (rings[d] ??= []).push(c); } };
+    for (const [x, d] of goals) reach(x, d);
+    if (below) for (let c = 0; c < f.cells; c++) if (free(c)) f.nbrs[c]!.forEach((x, i) => { const b = f.beyond[c]![i]!; if (blocked.has(x) && free(b) && f.holeTo[b]! < 0 && below[b]! < Infinity) reach(c, below[b]! + LEAP); });
+    for (let d = 0; d < rings.length; d++) for (const c of rings[d] ?? []) if (dist[c] === d) for (const x of f.nbrs[c]!) if (free(x)) reach(x, d + 1);
+    tables.push(dist);
+  }
+  return tables;
 }
 
 /**

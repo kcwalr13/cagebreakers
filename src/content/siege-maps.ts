@@ -5,7 +5,8 @@
  *   ~  pond: blocks the way; water defenders on its bank strike harder
  *   ,  mud: pests wade through it slowly; nothing grows on it
  *   +  rich soil: whatever grows here reaches further
- *   1 2  rabbit holes: a walking pest that steps on one comes up out of its partner (same digit), once a pair
+ *   1 2 3  rabbit holes: a walking pest that steps on one comes up out of its partner (same digit), once a pair;
+ *      pests walled in make for the hole that gets them out
  *   v  a gap in the hedge (top row): pests come in here, taking turns when there are two
  *   ^  a gate to the bed (bottom row): pests make for the nearest
  *
@@ -156,6 +157,69 @@ export const MAPS: readonly MapDef[] = [
       '............',
       '............',
       '.....^......',
+    ],
+  },
+  {
+    id: 'stream', name: 'The Stream', shape: 'square', strength: 1.06, startCoins: 40,
+    blurb: 'A stream cuts the garden in two, and rabbit holes are the only way across. Wall off the short ones so pests have to take the long one.',
+    rows: [
+      '1.v.........',
+      '...+....+...',
+      '...........3',
+      '...+....+...',
+      '............',
+      '...+....+...',
+      '2...........',
+      '~~~~~~~~~~~~',
+      '...........2',
+      '...+....+...',
+      '............',
+      '...+....+...',
+      '...........3',
+      '...+....+...',
+      '.........^.1',
+    ],
+  },
+  {
+    id: 'oldwall', name: 'The Old Wall', shape: 'square', strength: 0.92, startCoins: 40,
+    blurb: 'Pests only need the left side of the garden. Block it all the way across and they have to use the rabbit holes, through the right side and back.',
+    rows: [
+      '.v....#1.....',
+      '...+..#...+..',
+      '......#......',
+      '..+...#..+...',
+      '......#......',
+      '......#...+..',
+      '1.....#......',
+      '......#..+...',
+      '.....2#......',
+      '......#...+..',
+      '......#......',
+      '..+...#..+...',
+      '......#......',
+      '...+..#...+..',
+      '.....^#2.....',
+    ],
+  },
+  {
+    id: 'rabbitrun', name: 'Rabbit Run', shape: 'hex', strength: 1.5, startCoins: 40,
+    blurb: 'Both rabbit holes lead back to the top. Get pests to step in one and then the other, and they walk your maze three times.',
+    rows: [
+      '1....v....2',
+      '...........',
+      '...........',
+      '...+...+...',
+      '...........',
+      '.....+.....',
+      '....1......',
+      '..+.....+..',
+      '...........',
+      '....+......',
+      '......2....',
+      '...+...+...',
+      '...........',
+      '...........',
+      '.....^.....',
     ],
   },
   {

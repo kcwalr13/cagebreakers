@@ -30,33 +30,46 @@ export interface Tidy { style: string; walls: number[][]; blocked: Set<number>; 
 /**
  * Tidy mazes: walls on every other line, across the garden or down it, with one gap in each. The gaps start
  * at alternate ends; then each is moved to wherever along its wall makes the way longest, over and over, which
- * is how a player settles round a pond or a rabbit hole.
+ * is how a player settles round a pond or a rabbit hole. Last, a rabbit hole is walled off wherever that makes
+ * the way longer: those brambles are the first of the first wall, since a short cut has to be shut before the maze is any use.
  */
 export function tidyMazes(f: Field, settle = true): Tidy[] {
   const out: Tidy[] = [];
   const line = (across: boolean, i: number) => (across ? Array.from({ length: f.w }, (_, k) => f.cellAt(i, k)) : Array.from({ length: f.h }, (_, r) => f.cellAt(r, i)));
-  for (const across of [true, false]) {
+  /** A line cut where rock or water crosses it, so that each side of a garden in two halves gets walls of its own. */
+  const pieces = (cells: number[]) => cells.reduce<number[][]>((l, c) => { if (!f.walkable(c)) l.push([]); else l[l.length - 1]!.push(c); return l; }, [[]]).filter((p) => p.length);
+  for (const across of [true, false]) for (const split of f.holes.length ? [false, true] : [false]) {
     if (!across && f.shape === 'hex') continue;
     const lines = across ? f.h : f.w;
     for (const start of [1, 2]) for (const side of [0, 1]) {
       const walls: number[][] = [], gaps: number[] = [];
-      for (let i = start, n = 0; i < lines - (across ? 1 : 0); i += 2, n++) {
-        const cells = line(across, i), ends = (n + side) % 2 ? cells : cells.slice().reverse();
-        walls.push(cells); gaps.push(ends.find((c) => f.walkable(c))!);
+      for (let i = start, n = 0; i < lines - (across ? 1 : 0); i += 2, n++) for (const cells of split ? pieces(line(across, i)) : [line(across, i)]) {
+        const ends = (n + side) % 2 ? cells : cells.slice().reverse();
+        walls.push(cells); gaps.push(ends.find((c) => f.walkable(c)) ?? -1);
       }
-      const build = () => plantWalls(f, walls.map((w, i) => w.filter((c) => c !== gaps[i])));
+      let plugs: number[] = [];
+      const build = () => plantWalls(f, [f.holes.filter((h) => plugs.includes(h)).flatMap((h) => f.nbrs[h]!), ...walls.map((w, i) => w.filter((c) => c !== gaps[i]))]);
       let blocked = build(), way = lengthOf(f, blocked);
-      for (let round = 0; settle && round < 3; round++) {
+      for (let round = 0; settle && round < 4; round++) {
         let moved = false;
-        for (let i = 0; i < walls.length; i++) for (const c of walls[i]!) {
-          if (c === gaps[i] || !f.walkable(c)) continue;
+        for (const h of f.holes) {
+          const was = plugs;
+          plugs = plugs.includes(h) ? plugs.filter((x) => x !== h) : [...plugs, h];
+          const b = build(), l = lengthOf(f, b);
+          if (l > way) { blocked = b; way = l; moved = true; } else plugs = was;
+        }
+        // -1: no gap at all, for a wall that shuts the way on foot.
+        for (let i = 0; i < walls.length; i++) for (const c of split ? [...walls[i]!, -1] : walls[i]!) {
+          if (c === gaps[i] || (c >= 0 && !f.walkable(c))) continue;
           const was = gaps[i]!; gaps[i] = c;
           const b = build(), l = lengthOf(f, b);
           if (l > way) { blocked = b; way = l; moved = true; } else gaps[i] = was;
         }
         if (!moved) break;
       }
-      out.push({ walls: walls.map((w) => w.filter((c) => blocked.has(c))).filter((w) => w.length), style: `${across ? 'across' : 'down'} from ${start}, gap ${side ? 'left' : 'right'}`, blocked, way });
+      const shut = plugs.map((h) => f.nbrs[h]!.filter((c) => blocked.has(c)));
+      const own = walls.map((w) => w.filter((c) => blocked.has(c) && !shut.flat().includes(c))).filter((w) => w.length);
+      out.push({ walls: [[...shut.flat(), ...own[0]!], ...own.slice(1)], style: `${across ? 'across' : 'down'} from ${start}, gap ${side ? 'left' : 'right'}${split ? ', in halves' : ''}`, blocked, way });
     }
   }
   return out.sort((a, b) => b.way - a.way);

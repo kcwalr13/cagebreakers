@@ -15,7 +15,7 @@ import { isNight } from '../../core/siege/stats';
 import { knackOf } from '../../core/siege/keeper';
 import { type SiegeBook, bestEver, dailySeason, emptyBook, medals, meet, migrateBook, recordSeason } from '../../core/siege/book';
 import type { Pt } from '../../core/siege/field';
-import { type SiegeAction, type SiegeState, type WaveRecord, actSiege, costOf, finishWave, migrateSiege, newSiege, startWave } from '../../core/siege/run';
+import { type SiegeAction, type SiegeState, type WaveRecord, actSiege, costOf, finishWave, migrateSiege, newSiege, startWave, walledIn } from '../../core/siege/run';
 import { type SiegeEvent, type WaveMove, type WaveSim, callCharge, callCoins, callReady, canCall, isUp, moveNow, powerCharge, powerReady, runWave, stepWave } from '../../core/siege/sim';
 import { waveOf } from '../../core/siege/waves';
 import { normalizeSeed } from '../../core/seed';
@@ -243,7 +243,11 @@ export function plantOne(cell: number) {
   if (!s) return;
   const into = brush.value;
   if (!open(s, into)) { saySiege(`Unlock ${BRANCHES[DEFENDERS[into].elements[0]!].name.toLowerCase()} first.`, true); return; }
-  if (doSiege({ type: 'plant', cell, ...(into === 'bramble' ? {} : { into }) }, cell)) spring(s.nextId, cell, into !== 'bramble');
+  if (doSiege({ type: 'plant', cell, ...(into === 'bramble' ? {} : { into }) }, cell)) { spring(s.nextId, cell, into !== 'bramble'); sayWalledIn(s); }
+}
+/** Says so when what was just planted leaves pests no way out but a rabbit hole. */
+function sayWalledIn(before: SiegeState) {
+  if (walledIn(siege.value!) && !walledIn(before)) saySiege('Pests can\'t walk to the exit now, so they\'ll go through a rabbit hole.', false, 4200);
 }
 /** What planting with the brush costs in all. */
 export const brushCost = (s: SiegeState, kind: DefenderId) => costOf('bramble') + (kind === 'bramble' ? 0 : costOf(kind, 0, s));
@@ -269,7 +273,7 @@ export function dragField(cell: number) {
 function strokeAt(cell: number) {
   const s = siege.value;
   if (!s || s.placed.some((p) => p.cell === cell)) return;
-  if (doSiege({ type: 'plant', cell }, cell, false)) spring(s.nextId, cell, false);
+  if (doSiege({ type: 'plant', cell }, cell, false)) { spring(s.nextId, cell, false); sayWalledIn(s); }
 }
 /** Ends a stroke: everything it planted is one undo step. */
 export function releaseField() {

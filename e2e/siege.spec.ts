@@ -58,7 +58,7 @@ test('Garden Siege: choose a garden and a level, plant, grow, spend, and play a 
   await shot(p, t.outputPath('siege-00-title.png'));
   await p.getByRole('button', { name: /Garden Siege/ }).first().click();
   await p.getByRole('button', { name: /Choose a garden/ }).click();
-  await expect(p.locator('.gs-garden')).toHaveCount(8);
+  await expect(p.locator('.gs-garden')).toHaveCount(11);
   await noSmallButtons(p);
   await shot(p, t.outputPath('siege-01-gardens.png'));
   await p.getByRole('button', { name: /^The Kitchen Garden/ }).click();
@@ -219,6 +219,29 @@ test('Garden Siege: hexagons, rock and rabbit holes, looking closer, and leaving
   await p.getByRole('button', { name: /^Erase it/ }).click();
   await expect(p.locator('.siege-board')).toBeVisible();
   expect(await G(p, '(g) => g.state().map')).toBe('water');
+});
+
+test('Garden Siege: a wall right across sends pests through a rabbit hole, and is refused only when none leads out', async ({ page: p }, t) => {
+  await fresh(p);
+  await G(p, '(g) => { g.start("BRRWS7", "oldwall"); g.act({ type: "keeper", kind: "badger" }); g.act({ type: "folk", folk: "wild" }); g.act({ type: "unlock", element: "earth" }); }');
+  await go(p, 'siege');
+  // Drag a wall from one side to the stones: allowed, and it says what pests will do.
+  await dragRow(p, 7, 0, 5, 13);
+  expect((await kinds(p)).length).toBe(6);
+  await expect(info(p)).toContainText('go through a rabbit hole');
+  await shot(p, t.outputPath('siege-15-under-the-wall.png'));
+  // Shutting the hole too is refused, and says why.
+  await tapSquare(p, 5, 0, 13);
+  await tapSquare(p, 6, 1, 13);
+  await expect(info(p)).toContainText('a way out, on foot or through a rabbit hole');
+  expect((await kinds(p)).length).toBe(7);
+  // The wave plays: pests get to the seedlings by the holes, and only that way.
+  await G(p, '(g) => { g.wave(); g.finish(); }');
+  expect(await G(p, '(g) => g.state().wave')).toBe(2);
+  // The Warren can be cut in two as well.
+  await G(p, '(g) => { g.start("WRRN42", "warren"); g.act({ type: "keeper", kind: "badger" }); g.act({ type: "folk", folk: "wild" }); g.act({ type: "unlock", element: "earth" }); g.coins(99); for (let k = 0; k < 12; k++) g.act({ type: "plant", cell: 5 * 12 + k }); }');
+  expect((await kinds(p)).length).toBe(12);
+  await shot(p, t.outputPath('siege-16-warren-cut.png'));
 });
 
 test('Garden Siege: gifts, hybrids, calling a wave early, a season won, its medal, and playing on', async ({ page: p }, t) => {

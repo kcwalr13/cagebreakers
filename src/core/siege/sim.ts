@@ -244,7 +244,7 @@ export const mobLeap = (w: WaveSim, m: Mob): number => leapAt(routeFor(w, m), m.
 export function isUnder(w: WaveSim, m: Mob): boolean {
   const how = PESTS[m.kind].moves;
   if (how === 'digs') return m.d > 0.6 && (m.d - 0.6) % (SIEGE.dig.under + SIEGE.dig.up) < SIEGE.dig.under;
-  return how === 'walks' && underAt(routeFor(w, m), m.d);
+  return (how === 'walks' || how === 'hops') && underAt(routeFor(w, m), m.d);
 }
 /** Whether a pest is in the air now: flying kinds, once they've taken off. */
 export const isAloft = (w: WaveSim, m: Mob): boolean => PESTS[m.kind].moves === 'flies' && m.lands <= w.tick;

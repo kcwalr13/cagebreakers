@@ -142,7 +142,7 @@ function HowTo() {
         <li><b>Mud</b> slows ground pests by {pct(1 - SIEGE.mudSlow)}. You can't plant in it.</li>
         <li><b>Rich soil</b> gives a defender +{SIEGE.richReach} range and +{pct(SIEGE.richHarm - 1)} damage. Save it for your best ones.</li>
         <li><b>Next to a pond</b>, water defenders get +{pct(SIEGE.pondBoost - 1)} damage.</li>
-        <li><b>Rabbit holes</b> send a pest to the matching hole.</li>
+        <li><b>Rabbit holes</b> send a pest to the hole with the same color flag. Each pest uses a pair once. If your walls leave no way to walk out, pests look for a hole that gets them to the exit.</li>
       </ul>
       <h3>Score and medals</h3>
       <p>You get {SIEGE.wavePoints} points per wave survived. A win adds {SIEGE.seedlingPoints} per seedling left and 1 per coin left, and harder levels multiply your score. Win a garden for its medal, or win without losing a seedling for gold.</p>

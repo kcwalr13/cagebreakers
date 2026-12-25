@@ -97,11 +97,15 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   shifted; tile middles 1 apart, read from `f.mids`, never assume a grid) with lawn, rock, pond, mud, rich soil and
   rabbit holes, entries (gaps, taken in turn) and exits (gates). Every garden takes a tidy maze: an odd number of rows,
   with rock, ponds and rich soil on the odd (wall) rows and mud and holes on the even ones; `npx tsx lab/mazes.ts --draw` shows the
-  fit, which should be near 90% or better. `OLD_MAPS` keeps the gardens as they were before Dec 25 for games begun on them
+  fit, which should be near 90% or better (a garden with rabbit holes can be lower: a tangle that loops through them walks some tiles twice, so look
+  at whether the tidy maze walks nearly every tile between the walls). `OLD_MAPS` keeps the gardens as they were before Dec 25 for games begun on them
   (`gardenOf` gives the current one). Read the field with `fieldNow(s)` and the ways with
   `walksNow(s)`. The only thing planted is a bramble; everything else grows from one: a beehive, or a defender from the
   season's folk (below), which grows on at its best (`growthsOf`, whose `lock` says in words what's missing).
-  Planting refuses a bramble that would close any entry's way. Pests `walks`, `flies`, `hops` (over walls one plant
+  Planting refuses a bramble that would leave any entry no way out. Pests leave on foot when they can;
+  walled in, they make for the rabbit hole that gets them out (`stepsOut`, fewest holes first, then the shortest), so a maze may shut the
+  way on foot. A pest uses each pair of holes once and walks over a hole it couldn't get out from again. Grasshoppers never leap into a hole, so
+  one plant all round shuts it to them too. Pests `walks`, `flies`, `hops` (over walls one plant
   thick, `SIEGE.leaps` times at most) or `digs` (straight under). What flies or digs crosses planted tiles at `SIEGE.crossing` of its
   speed (`isCrossing`), a moth out of a caterpillar sits for `SIEGE.takeOff` seconds where anything can strike it (`isAloft`), and
   whatever passes the maze by grows less from wave to wave (`Pest.grows`). `src/core/siege/waves.ts` picks each wave's theme from the season's seed and shares

@@ -13,7 +13,7 @@ import { MAPS, OLD_MAPS, gardenOf, mapById } from '../../content/siege-maps';
 import { KEEPER, KEEPERS, type KeeperId } from '../../content/keepers';
 import { BRANCHES, FOLK, type Folk, type FolkId, GRAFTS, GRAFT_PRICES, type Graft, graftById } from '../../content/siege-folk';
 import { stream } from '../rng';
-import { type Field, cellNear, fieldOf, walksOf } from './field';
+import { type Field, cellNear, distances, fieldOf, walksOf } from './field';
 import { type KeeperNow, choiceOf } from './keeper';
 import { type WaveMove, type WaveSim, canStand, giftAfter, newWaveSim, runWave } from './sim';
 
@@ -186,8 +186,15 @@ export function graftBlocker(s: Pick<SiegeState, 'folk' | 'elements' | 'grafts' 
   return s.coins < price ? `Not enough coins: that costs ${coins(price)}` : null;
 }
 export const blockedBy = (placed: readonly Pick<Placed, 'cell'>[]) => new Set(placed.map((p) => p.cell));
-/** The tiles pests from each gap walk this wave. A season always has a way through: planting refuses to close it. */
+/** The tiles pests from each gap walk this wave. A season always has a way through: planting refuses to close it. By a rabbit hole will do. */
 export const walksNow = (s: Pick<SiegeState, 'placed' | 'map'>): number[][] => walksOf(fieldNow(s), blockedBy(s.placed))!;
+/** Whether some pests can't get out on foot, and have to leave by a rabbit hole. */
+export function walledIn(s: Pick<SiegeState, 'placed' | 'map'>): boolean {
+  const f = fieldNow(s);
+  if (!f.holes.length) return false;
+  const dist = distances(f, blockedBy(s.placed));
+  return f.entries.some((e) => dist[e]! < 0);
+}
 /** Tiles of the pests' path within reach of a tile: how much of the walk a defender there gets to strike. A tile walked twice counts twice. */
 export function pathWithin(s: Pick<SiegeState, 'placed' | 'map'>, cell: number, range: number): number {
   const f = fieldNow(s), at = f.mids[cell]!, walks = walksNow(s);
@@ -256,7 +263,7 @@ export function plantBlocker(s: SiegeState, cell: number): string | null {
   if (s.coins < cost) return `A bramble costs ${coins(cost)}`;
   const blocked = blockedBy(s.placed);
   blocked.add(cell);
-  if (!walksOf(f, blocked)) return f.entries.length > 1 ? 'That would block one of the paths completely' : 'That would block the path completely';
+  if (!walksOf(f, blocked)) return `That would block ${f.entries.length > 1 ? 'one of the paths' : 'the path'} completely${f.holes.length ? '. Pests need a way out, on foot or through a rabbit hole' : ''}`;
   return null;
 }
 

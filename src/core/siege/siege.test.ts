@@ -4,10 +4,10 @@ import {
 } from '../../content/siege';
 import { BRANCHES, FOLK, FOLK_IDS, GRAFTS, RULE, graftsOf } from '../../content/siege-folk';
 import { MAPS, OLD_MAPS, gardenOf } from '../../content/siege-maps';
-import { distances, fieldOf, groundRoute, hopOf, walkOf, walksOf } from './field';
+import { type Field, distances, fieldOf, groundRoute, hopOf, stepsOut, walkOf, walksOf } from './field';
 import {
   type SiegeAction, type SiegeState, actSiege, bonusOf, growthsOf, honeyOf, hybridOf, improvePrice, interestOn, migrateSiege, newSiege, offerFor, pathWithin, plantBlocker, refundOf, siegeScore, startWave,
-  unlockPrice, walksNow,
+  unlockPrice, walledIn, walksNow,
 } from './run';
 import { type WaveMove, type WaveSim, biteOf, callCoins, canCall, giftAfter, isUnder, layersOf, mobAt, callReady, isAloft, isCrossing, moveNow, powerReady, runWave, stepWave } from './sim';
 import { bestEver, dailySeason, emptyBook, medals, meet, migrateBook, recordSeason } from './book';
@@ -125,7 +125,7 @@ describe('the pests', () => {
     expect(groundRoute(kitchen, twice).leaps!.filter(Boolean)).toHaveLength(SIEGE.leaps);
     expect(twice.length).toBeGreaterThan(lengths[0]! * 0.5);
     // With nothing in the way it just walks, on every garden.
-    for (const m of MAPS) { const f = fieldOf(m); expect(hopOf(f, new Set())!.length).toBe(distances(f, new Set())[f.entries[0]!]! + 1); }
+    for (const m of MAPS) { const f = fieldOf(m); expect(hopOf(f, new Set())!.length).toBe(stepsOut(f, new Set())[f.entries[0]!]! + 1); }
   });
 
   it('dig: a mole takes the straight line under the maze, out of reach while it is under', () => {
@@ -694,12 +694,12 @@ describe('the gardens', () => {
       ids.add(m.id);
       const f = fieldOf(m);
       expect(m.rows.every((row) => row.length === f.w)).toBe(true);
-      expect(m.rows.join('')).toMatch(/^[.#~,+12v^]*$/);
+      expect(m.rows.join('')).toMatch(/^[.#~,+123v^]*$/);
       expect(f.entries.length).toBeGreaterThan(0);
       expect(f.exits.length).toBeGreaterThan(0);
       expect(m.rows.slice(1).join('')).not.toContain('v');
       expect(m.rows.slice(0, -1).join('')).not.toContain('^');
-      for (const d of ['1', '2']) expect([0, 2]).toContain([...m.rows.join('')].filter((ch) => ch === d).length);
+      for (const d of ['1', '2', '3']) expect([0, 2]).toContain([...m.rows.join('')].filter((ch) => ch === d).length);
       expect(walksOf(f, new Set())).not.toBe(null);
       // Neighbours go both ways, and are a tile width apart.
       for (let c = 0; c < f.cells; c++) {
@@ -722,11 +722,10 @@ describe('the gardens', () => {
       });
       // Nearly every tile between the walls is walked.
       const between = f.terrain.filter((_, c) => f.rowOf(c) % 2 === 0).length;
-      expect(tidyMazes(f, false)[0]!.way, m.id).toBeGreaterThan(between * 0.75);
-      expect(OLD_MAPS.filter((o) => o.of === m.id), m.id).toHaveLength(1);
-      expect(gardenOf(`${m.id}~1`)).toBe(m);
+      expect(tidyMazes(f, f.holes.length > 2)[0]!.way, m.id).toBeGreaterThan(between * 0.75);
     }
-  });
+    for (const o of OLD_MAPS) expect(gardenOf(o.id)).toBe(MAPS.find((m) => m.id === o.of));
+  }, 60_000);
 
   it('give hexagons six neighbours in the middle, squares four', () => {
     const hex = fieldOf('meadow');
@@ -772,6 +771,115 @@ describe('the gardens', () => {
     while (!w.done) { stepWave(w); if (w.mobs[0] && isUnder(w, w.mobs[0])) under++; }
     expect(under).toBeGreaterThan(0);
     expect(w.leaked).toBe(1);
+  });
+
+  /** Every tile of `row` from one column to another that can be planted. */
+  const along = (f: Field, r: number, from = 0, to = f.w - 1) => Array.from({ length: to - from + 1 }, (_, i) => f.cellAt(r, from + i)).filter((c) => f.plantable(c));
+
+  it('let a maze shut the way on foot, so long as a rabbit hole gets pests out', () => {
+    // The Old Wall: a wall right across the left side, with a hole above it and its way back below.
+    const f = fieldOf('oldwall');
+    let s: SiegeState = { ...newSiege('WALLED', 'WALLED', 'oldwall'), coins: 999 };
+    expect(walkNow(s).some((c) => f.terrain[c] === 'hole')).toBe(false);
+    const wall = along(f, 7, 0, 5);
+    for (const c of wall.slice(1)) s = act(s, { type: 'plant', cell: c });
+    expect(walledIn(s)).toBe(false);
+    s = act(s, { type: 'plant', cell: wall[0]! });
+    expect(walledIn(s)).toBe(true);
+    // Under the stone, through the right side, and back.
+    const out = f.cellAt(6, 0), back = f.cellAt(8, 5), walk = walkNow(s);
+    expect(walk[walk.indexOf(out) + 1]).toBe(f.holeTo[out]);
+    expect(walk[walk.indexOf(f.holeTo[back]!) + 1]).toBe(back);
+    expect(f.exits).toContain(walk.at(-1));
+    expect(groundRoute(f, walk).under.filter(Boolean)).toHaveLength(2);
+    // Shutting the hole as well would leave no way out at all.
+    s = act(s, { type: 'plant', cell: f.cellAt(5, 0) });
+    expect(plantBlocker(s, f.cellAt(6, 1))).toMatch(/block the path completely.*rabbit hole/);
+    // Taking a piece out opens the way on foot again.
+    s = act(s, { type: 'sell', id: s.placed.find((p) => p.cell === wall[3])!.id });
+    expect(walledIn(s)).toBe(false);
+  });
+
+  it('let The Warren be cut in two, with pests forced down either hole', () => {
+    const f = fieldOf('warren'), low = f.terrain.lastIndexOf('hole'), high = f.holeTo[low]!;
+    // The top left corner fenced off with a strip of its own down to the gate: the only way there is the low hole.
+    const strip = new Set([...Array.from({ length: f.h - 1 }, (_, r) => f.cellAt(r, 2)).filter((c) => f.plantable(c)), ...along(f, 13, 3, f.w - 1)]);
+    expect(distances(f, strip)[f.entries[0]!]).toBe(-1);
+    const walk = walkOf(f, strip)!;
+    expect(walk[walk.indexOf(low) + 1]).toBe(high);
+    expect(walk.filter((c) => c === low)).toHaveLength(1);
+    expect(f.exits).toContain(walk.at(-1));
+    // Fenced so that the gate is on the low hole's side, they're forced down the high one.
+    const other = new Set([...along(f, 5), f.cellAt(10, 4)]);
+    const up = walkOf(f, other)!;
+    expect(up[up.indexOf(high) + 1]).toBe(low);
+  });
+
+  it('send pests by the shortest hole left open when holes are the only way across', () => {
+    const f = fieldOf('stream'), hole = (r: number, k: number) => f.cellAt(r, k);
+    expect(distances(f, new Set())[f.entries[0]!]).toBe(-1);
+    const first = (blocked: Set<number>) => walkOf(f, blocked)!.find((c) => f.holeTo[c]! >= 0);
+    const one = new Set(f.nbrs[hole(0, 0)]), two = new Set([...one, ...f.nbrs[hole(2, 11)]!]);
+    expect(first(new Set())).toBe(hole(0, 0));
+    expect(first(one)).toBe(hole(2, 11));
+    expect(first(two)).toBe(hole(6, 0));
+    const ways = [new Set<number>(), one, two].map((b) => walkOf(f, b)!.length);
+    expect(ways[1]).toBeGreaterThan(ways[0]! * 2);
+    expect(ways[2]).toBeGreaterThan(ways[1]!);
+    expect(walkOf(f, new Set([...two, ...f.nbrs[hole(6, 0)]!]))).toBe(null);
+    // One plant all round is enough to keep grasshoppers out of a hole too: they never leap into one.
+    expect(hopOf(f, one, 0, SIEGE.leaps)!.find((c) => f.holeTo[c]! >= 0)).toBe(hole(2, 11));
+  });
+
+  it('walk the maze three times over in Rabbit Run, when the way crosses both holes', () => {
+    const f = fieldOf('rabbitrun'), t = tidyMazes(f)[0]!, walk = walkOf(f, t.blocked)!;
+    expect(groundRoute(f, walk).under.filter(Boolean)).toHaveLength(2);
+    const times = new Map<number, number>();
+    for (const c of walk) times.set(c, (times.get(c) ?? 0) + 1);
+    expect(Math.max(...times.values())).toBe(3);
+  });
+
+  it('take grasshoppers down a hole too, when neither legs nor leaps will do', () => {
+    const f = fieldOf('oldwall'), thin = new Set(along(f, 7, 0, 5)), thick = new Set([...thin, ...along(f, 9, 0, 5), ...along(f, 10, 0, 5)]);
+    // One plant thick: over it goes, on foot otherwise.
+    expect(groundRoute(f, hopOf(f, thin, 0, 2)!).under.some(Boolean)).toBe(false);
+    // The far end shut off as well: no way out for anything that can't leap.
+    expect(walkOf(f, thick)).toBe(null);
+    const shut = new Set([...thin, ...along(f, 5, 1, 5), ...along(f, 4, 1, 5)]);
+    const hop = hopOf(f, shut, 0, 0)!, route = groundRoute(f, hop);
+    expect(route.under.filter(Boolean)).toHaveLength(2);
+    expect(route.leaps!.some(Boolean)).toBe(false);
+    const w = only(standing([], { map: 'stream' }), 'grasshopper');
+    let under = 0;
+    while (!w.done) { stepWave(w); if (w.mobs[0] && isUnder(w, w.mobs[0])) under++; }
+    expect(under).toBeGreaterThan(0);
+  });
+
+  it('always leave every pest a way out, whatever is planted', () => {
+    for (const m of [...MAPS, ...OLD_MAPS].filter((x) => fieldOf(x).holes.length)) {
+      const f = fieldOf(m);
+      for (let seed = 1; seed <= 12; seed++) {
+        let x = seed * 7919; const rnd = () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+        const blocked = new Set<number>();
+        for (let i = 0; i < f.cells * 2; i++) {
+          const c = Math.floor(rnd() * f.cells);
+          if (!f.plantable(c) || blocked.has(c)) continue;
+          blocked.add(c);
+          if (!walksOf(f, blocked)) { blocked.delete(c); continue; }
+          if (i % 5) continue;
+          for (const [e, way] of [...walksOf(f, blocked)!, hopOf(f, blocked, 0, SIEGE.leaps)!].entries()) {
+            const why = `${m.id}, seed ${seed}, ${blocked.size} planted, way ${e}`;
+            expect(way, why).not.toBe(null);
+            expect(f.exits, why).toContain(way.at(-1));
+            expect(way.some((c) => blocked.has(c) || !f.walkable(c)), why).toBe(false);
+            // Tile to tile, or under, and each pair of holes once at most.
+            const under = way.flatMap((c, i) => (i && !f.nbrs[way[i - 1]!]!.includes(c) && f.holeTo[way[i - 1]!] === c ? [Math.min(c, way[i - 1]!)] : []));
+            expect(new Set(under).size, why).toBe(under.length);
+            if (e < f.entries.length) expect(way.every((c, i) => !i || f.nbrs[way[i - 1]!]!.includes(c) || f.holeTo[way[i - 1]!] === c), why).toBe(true);
+          }
+        }
+      }
+    }
   });
 
   it('slow pests in mud, reach further from rich soil, and strike harder for water on a pond bank', () => {

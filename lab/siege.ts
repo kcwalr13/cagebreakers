@@ -56,7 +56,11 @@ const plans = new Map<string, number[][]>();
 export function wallsOf(f: Field, half = false): number[][] {
   let best = plans.get(f.map.id);
   if (!best) { best = tidyMazes(f)[0]!.walls; plans.set(f.map.id, best); }
-  return half ? best.filter((_, i) => i % 2 === 0) : best;
+  if (!half) return best;
+  // Every other line, whole: where rock cuts a line in two, its pieces stay or go together.
+  const last = (w: number[]) => w[w.length - 1]!, across = f.rowOf(last(best[1]!)) === f.rowOf(best[1]![0]!);
+  const line = (w: number[]) => (across ? f.rowOf(last(w)) : f.colOf(last(w))), lines = [...new Set(best.map(line))];
+  return best.filter((w) => lines.indexOf(line(w)) % 2 === 0);
 }
 
 /** Tiles beside each gap's straight way down, for a garden with no maze. */
