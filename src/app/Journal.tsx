@@ -49,11 +49,11 @@ export function JournalScreen() {
             <Icon name="flame" class={`ico flame${streak ? ' lit' : ''}`} />
             <div>
               <div class="streak-title">{streak ? `${streak}-day streak` : 'No streak yet'}</div>
-              <div class="muted-sm">Best {p.daily.best} {p.daily.best === 1 ? 'day' : 'days'}. Each day you finish a Daily Garden keeps it growing; one missed day a week is forgiven.</div>
+              <div class="muted-sm">Best {p.daily.best} {p.daily.best === 1 ? 'day' : 'days'}. Finish a Daily Garden each day to keep it going. You can miss one day a week.</div>
             </div>
           </div>
           <StreakDays />
-          <p class="muted-sm">Each Daily Garden pays {DAILY.seeds} seeds; the first each day pays {DAILY.perStreakDay} more for every day of your streak (up to {DAILY.streakCap}), and all four in a day pay {DAILY.allFour} more.</p>
+          <p class="muted-sm">Each Daily Garden pays {DAILY.seeds} seeds. The first one each day also pays {DAILY.perStreakDay} seed per day of your streak, up to {DAILY.streakCap}. Finishing all four in a day pays {DAILY.allFour} more.</p>
         </section>
         <ul class="goals">
           {goals.map(({ g, state, have }) => (

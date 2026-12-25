@@ -118,20 +118,20 @@ function DewMenu() {
     <nav class="title-menu">
       {go ? (
         <button class="menu-card primary" onClick={() => openPuzzle(go.id)}>
-          <span class="mc-title"><Icon name="dewfall" class="ico inline-ico big" /> Carry on</span>
-          <span class="mc-sub">{puzzleName(go.id)}, where you left it.</span>
+          <span class="mc-title"><Icon name="dewfall" class="ico inline-ico big" /> Continue</span>
+          <span class="mc-sub">{puzzleName(go.id)}</span>
         </button>
       ) : null}
       <button class={`menu-card${go ? '' : ' primary'}`} onClick={() => (screen.value = 'dewbook')}>
-        <span class="mc-title"><Icon name="dewBook" class="ico inline-ico big" /> The book</span>
+        <span class="mc-title"><Icon name="dewBook" class="ico inline-ico big" /> Puzzles</span>
         <span class="mc-sub">{totals.solved
-          ? `${CHAPTERS.length} chapters, each with a new clue. ${totals.solved} of ${totals.of} solved, ${totals.stars} stars.${next ? ` Next: ${puzzleName(next)}.` : ''}`
-          : `${CHAPTERS.length} chapters of puzzles, each bringing in a new clue. Start with ${CHAPTERS[0]!.name}.`}</span>
+          ? `${totals.solved} of ${totals.of} puzzles solved, ${totals.stars} stars.${next ? ` Next: ${puzzleName(next)}.` : ''}`
+          : `Start here. ${CHAPTERS.length} chapters, each teaching a new clue.`}</span>
       </button>
       <div class="menu-card daily-card">
         <span class="mc-title">Daily Dewfall <span class="mc-date">{DAY_NAMES[d.getDay()]} {d.getDate()} {MONTHS[d.getMonth()]}</span>
           {streak ? <span class="streak-chip" aria-label={`${streak}-day streak`}><Icon name="flame" class="ico" />{streak}</span> : null}</span>
-        <span class="mc-sub">{done.length === DAILY_SIZES.length ? 'All three done today. Three new ones tomorrow.' : 'Three new puzzles every day, the same for everyone.'}</span>
+        <span class="mc-sub">{done.length === DAILY_SIZES.length ? 'All three done today. Three new ones tomorrow.' : 'Three new puzzles every day.'}</span>
         <div class="daily-sizes three">
           {DEW_DAILY.map((dd) => {
             const solved = done.includes(dd.size);
@@ -148,7 +148,7 @@ function DewMenu() {
       </div>
       <button class="menu-card" onClick={() => (sheet.value = { kind: 'dew-help' })}>
         <span class="mc-title"><Icon name="help" class="ico inline-ico big" /> How to play</span>
-        <span class="mc-sub">The trail, the counts and every clue, on one page.</span>
+        <span class="mc-sub">The rules and every clue.</span>
       </button>
     </nav>
   );
@@ -164,21 +164,21 @@ function SiegeMenu() {
       {going ? (
         <button class="menu-card primary pictured" onClick={() => { openSiege('main'); screen.value = 'siege'; }}>
           <GardenPicture map={mapById(going.map)} width={76} height={92} placed={going.placed} seedlings={going.seedlings} />
-          <span class="mc-text"><span class="mc-title">Keep defending</span>
-            <span class="mc-sub">{mapById(going.map).name}, {skillById(going.skill).name}. Wave {going.wave}{going.endless ? '' : ` of ${SEASON_WAVES}`} next: {pestLine(waveKinds(going, going.wave))}. {going.seedlings} seedlings.</span></span>
+          <span class="mc-text"><span class="mc-title">Continue</span>
+            <span class="mc-sub">{mapById(going.map).name}, {skillById(going.skill).name}. Next is wave {going.wave}{going.endless ? '' : ` of ${SEASON_WAVES}`}: {pestLine(waveKinds(going, going.wave))}. {going.seedlings} seedlings left.</span></span>
         </button>
       ) : null}
       <button class={`menu-card${going ? '' : ' primary'}`} onClick={() => (screen.value = 'siegemaps')}>
-        <span class="mc-title"><Icon name="gardens" class="ico inline-ico big" /> {going ? 'Another garden' : 'Choose a garden'}</span>
-        <span class="mc-sub">{medal.have ? `${medal.have} of ${medal.of} medals: ${MAPS.length} gardens, each at four levels.` : `${MAPS.length} gardens, each at four levels, from Sprout to Master Gardener. Every season brings its own waves and gifts.`}{siegeBest.value ? ` Best season ${siegeBest.value}.` : ''}</span>
+        <span class="mc-title"><Icon name="gardens" class="ico inline-ico big" /> {going ? 'New game' : 'Choose a garden'}</span>
+        <span class="mc-sub">{medal.have ? `${MAPS.length} gardens, each with four difficulty levels. ${medal.have} of ${medal.of} medals won.` : `${MAPS.length} gardens, each with four difficulty levels.`}{siegeBest.value ? ` Best score: ${siegeBest.value}.` : ''}</span>
       </button>
       <button class="menu-card" onClick={() => { startDailySiege(); screen.value = 'siege'; }}>
-        <span class="mc-title"><Icon name="daily" class="ico inline-ico big" /> Siege of the day <span class="mc-date">{now.getDate()} {MONTHS[now.getMonth()]}</span></span>
-        <span class="mc-sub">{mapById(d.map).name} as a {skillById(d.skill).name}, with {KEEPERS[d.keeper].name} and {FOLK[d.folk].name.replace('The', 'the')}. The same for everyone. {daily?.phase === 'build' && (daily.wave > 1 || daily.placed.length) ? `You're at wave ${daily.wave}.` : best !== undefined ? `Your best today: ${best}.` : 'A new one tomorrow.'}</span>
+        <span class="mc-title"><Icon name="daily" class="ico inline-ico big" /> Daily Siege <span class="mc-date">{now.getDate()} {MONTHS[now.getMonth()]}</span></span>
+        <span class="mc-sub">{mapById(d.map).name} on {skillById(d.skill).name}, with {KEEPERS[d.keeper].name} and {FOLK[d.folk].name.replace('The', 'the')}. Everyone gets the same game. {daily?.phase === 'build' && (daily.wave > 1 || daily.placed.length) ? `You're on wave ${daily.wave}.` : best !== undefined ? `Your best today: ${best}.` : 'New every day.'}</span>
       </button>
       <button class="menu-card" onClick={() => (sheet.value = { kind: 'siege-guide', tab: 'how' })}>
-        <span class="mc-title"><Icon name="guide" class="ico inline-ico big" /> Field guide</span>
-        <span class="mc-sub">How to play, every folk and its tree, every keeper, and what stops every pest.</span>
+        <span class="mc-title"><Icon name="guide" class="ico inline-ico big" /> How to play</span>
+        <span class="mc-sub">The rules, plus every defender, keeper and pest.</span>
       </button>
     </nav>
   );
@@ -202,28 +202,28 @@ function Title() {
       </h1>
       <Vine />
       <Covers />
-      <p class="tagline">{mode.value === 'dewfall' ? 'A slug crossed the garden in the night. Read the dew, and find its one trail.'
-        : mode.value === 'siege' ? 'Plant a maze, grow defenders, hold the garden.'
-          : `A number garden, grown over ${RUN.rounds} weeks.`}</p>
+      <p class="tagline">{mode.value === 'dewfall' ? 'A logic puzzle. Use the clues to find the path a slug took across the garden.'
+        : mode.value === 'siege' ? 'Tower defense. Build a maze, add defenders, and keep the pests away from your seedlings.'
+          : 'A number puzzle, a bit like Sudoku and KenKen, played in short rounds called weeks.'}</p>
       <div class="spacer" />
       {mode.value === 'dewfall' ? <DewMenu /> : mode.value === 'siege' ? <SiegeMenu /> : <nav class="title-menu">
         {live ? (
           <button class="menu-card primary" onClick={() => { openSlot('main'); screen.value = 'run'; }}>
-            <span class="mc-title">Keep growing</span>
+            <span class="mc-title">Continue</span>
             <span class="mc-sub">{live.setup.station ? `${stationById(live.setup.station)?.name}: w` : 'W'}eek {live.round} of {live.setup.rounds}, {live.ink} water, {live.gold} {live.gold === 1 ? 'coin' : 'coins'}.</span>
           </button>
         ) : null}
         <button class={`menu-card${live ? '' : ' primary'}`} onClick={() => (screen.value = 'map')}>
           <span class="mc-title"><Icon name="map" class="ico inline-ico big" /> The Map</span>
           <span class="mc-sub">{profile.value.filled.length
-            ? `Five regions of gardens, each with a twist. ${stars.value.have} of ${stars.value.of} stars.`
-            : 'Each week brings more numbers and three requests. Plant them to meet the requests until the garden is full. Start in the Kitchen Garden.'}</span>
+            ? `${stars.value.have} of ${stars.value.of} stars.`
+            : 'Start here. Gardens to play, from easy to hard, each with its own rules.'}</span>
         </button>
         <div class="menu-card daily-card">
           <span class="mc-title">Daily Gardens <span class="mc-date">{DAY_NAMES[d.getDay()]} {d.getDate()} {MONTHS[d.getMonth()]}</span>
             {streak ? <span class="streak-chip" aria-label={`${streak}-day streak`}><Icon name="flame" class="ico" />{streak}</span> : null}</span>
           <span class="mc-sub">{todayDone.length === 4 ? 'All four done today. Come back tomorrow for the next four.'
-            : `The same for everyone today. +${DAILY.seeds} seeds each${todayDone.length ? '' : `, +${Math.min(streak + 1, DAILY.streakCap) * DAILY.perStreakDay} for your streak`}, +${DAILY.allFour} for all four.`}</span>
+            : `Four new puzzles every day. +${DAILY.seeds} seeds each${todayDone.length ? '' : `, +${Math.min(streak + 1, DAILY.streakCap) * DAILY.perStreakDay} for your streak`}, +${DAILY.allFour} for all four.`}</span>
           <div class="daily-sizes">
             {SIZES.map((size) => (
               <button key={size} class={`daily-size${todayDone.includes(size) ? ' done' : ''}`} aria-label={`Daily Garden ${size}×${size}: ${todayDone.includes(size) ? 'done, ' : ''}${dailyNote(size)}`}

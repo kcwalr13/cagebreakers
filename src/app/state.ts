@@ -119,7 +119,7 @@ import { play } from './sound';
 
 /** Explains why a number can't go somewhere, in the player's terms. */
 function refusal(cell: number, n: number, origin: number): string {
-  if (page.value.stones[cell]) return 'That number is printed on the page.';
+  if (page.value.stones[cell]) return 'There\'s a stone there.';
   const vals = values.value;
   for (let i = 0; i < 6; i++) {
     const inRow = rowOf(cell) * 6 + i, inCol = i * 6 + colOf(cell);

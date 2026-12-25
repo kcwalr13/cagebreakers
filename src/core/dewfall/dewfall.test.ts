@@ -140,7 +140,7 @@ describe('Dewfall attempts', () => {
     // A row whose count isn't settled refuses to fill.
     const r = p.rows.findIndex((n, i) => n !== null && n > 0 && n < p.width - p.clues.filter((c) => Math.floor(c.cell / p.width) === i).length);
     const refused = actDew(p, a, { type: 'fill', axis: 'rows', index: r });
-    if (!refused.ok) expect(refused.reason).toMatch(/isn't settled/);
+    if (!refused.ok) expect(refused.reason).toMatch(/Not enough clues/);
     // Mark the trail: solved, and further marks are refused.
     a = actDew(p, a, { type: 'paint', cells: p.trail, mark: TRAIL }).attempt;
     expect(a.solved).toBe(true);

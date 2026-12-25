@@ -96,7 +96,7 @@ function Commissions() {
   if (s.setup.zen) {
     return (
       <div class="zen-note" role="note">
-        <span>Just the puzzle: no requests, no water. Plant every number so every plot blooms.</span>
+        <span>Just the puzzle: no requests or water. Plant every number so that every plot blooms.</span>
         <span class="zen-count">{v.sealed.size} of {p.cages.length} in bloom</span>
       </div>
     );
@@ -159,7 +159,7 @@ function WeekCard() {
     <div class={`week-card${c.leaving ? ' leaving' : ''}`} key={c.id} role="status" aria-live="polite">
       <Icon name="sun" class="ico week-sun" />
       <span class="week-title">{final ? 'Harvest week' : `Week ${s.round}`}</span>
-      <span class="week-line">{final ? `The last ${numbers}: fill the garden.` : `${n} new ${n === 1 ? 'number' : 'numbers'}, ${requests} new ${requests === 1 ? 'request' : 'requests'}`}</span>
+      <span class="week-line">{final ? `The last ${numbers}. Fill the whole garden.` : `${n} new ${n === 1 ? 'number' : 'numbers'}, ${requests} new ${requests === 1 ? 'request' : 'requests'}`}</span>
     </div>
   );
 }
@@ -217,7 +217,7 @@ function Status() {
   if (aim.value) {
     return (
       <div class="status">
-        <span><Icon name={aim.value} class="ico inline-ico" /> {aim.value === 'lens' ? 'Tap an empty cell to see its hidden number.' : 'Tap a printed number to lift it into your hand.'}</span>
+        <span><Icon name={aim.value} class="ico inline-ico" /> {aim.value === 'lens' ? 'Tap an empty square to see its number.' : 'Tap a stone to turn it into one of your numbers.'}</span>
         <button class="pill-btn" onClick={() => (aim.value = null)}>Cancel</button>
       </div>
     );
@@ -229,9 +229,9 @@ function Status() {
     return (
       <div class="status holding">
         <span>{open
-          ? <>Bright squares take the <b>{h.n}</b>. Shaded ones have a {h.n} in their row or column.</>
-          : <>No square can take the <b>{h.n}</b> right now. Move one of the ringed {h.n}s first.</>}</span>
-        {lifting ? <button class="pill-btn" onClick={() => { placeToken(h.id, -1); selection.value = null; }}>To hand</button> : null}
+          ? <>Tap a bright square to plant the <b>{h.n}</b>. It can't go in the shaded ones.</>
+          : <>There's nowhere to put the <b>{h.n}</b> right now. Move one of the circled {h.n}s first.</>}</span>
+        {lifting ? <button class="pill-btn" onClick={() => { placeToken(h.id, -1); selection.value = null; }}>Pick up</button> : null}
       </div>
     );
   }
@@ -248,12 +248,12 @@ function Status() {
 /** What the round still needs before it can be inked, in plain words. */
 function roundStatus(s: RunState, why: string | null): string {
   const p = placementOf(s);
-  if (s.setup.zen) return why ? `${why} to finish.` : 'Every number is planted. Finish when you\'re ready.';
-  if (s.round === s.setup.rounds) return why ? `${why} to fill the garden.` : 'The garden is full. Harvest it.';
+  if (s.setup.zen) return why ? `${why} to finish.` : 'Every number is planted. Tap Finish when you\'re ready.';
+  if (s.round === s.setup.rounds) return why ? `${why} to fill the garden.` : 'The garden is full. Tap Harvest to finish.';
   const bonus = `${p.bonus} bonus ${p.bonus === 1 ? 'coin' : 'coins'}`;
-  if (why) return `${why}, or all ${p.hand.length} for ${bonus}.`;
-  if (p.full) return `Every number is planted: ${bonus} when you water.`;
-  return `Ready to water. Keep the ${p.hand[0]} for later, or plant it for ${bonus}.`;
+  if (why) return `${why}. Plant all ${p.hand.length} for ${bonus}.`;
+  if (p.full) return `Every number is planted. You'll get ${bonus}. Tap Water it.`;
+  return `Ready to water. You can keep the ${p.hand[0]} for later, or plant it for ${bonus}.`;
 }
 
 /** Numbers in hand grouped by value, smallest first. */

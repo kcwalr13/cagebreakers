@@ -97,7 +97,7 @@ test('the Potting Shed sells tools, upgrades and looks; the tool belt carries to
   await expect(p.getByRole('button', { name: /^Extra/ })).toBeVisible();
   const before = await handCount(p);
   await p.getByRole('button', { name: /^Extra/ }).click();
-  await p.getByRole('button', { name: /Draw a number for/ }).click();
+  await p.getByRole('button', { name: /Get a number for/ }).click();
   await expect.poll(() => handCount(p)).toBe(before + 1);
   await p.screenshot({ path: info.outputPath('m7-05-newsprint-quill.png') });
 });

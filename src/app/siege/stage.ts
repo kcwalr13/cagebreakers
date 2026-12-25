@@ -204,7 +204,7 @@ export class Stage {
         else if (h.kind === 'robin') big(Math.max(this.field.size.x, this.field.size.y), '#FFE28A', 4);
         else { big(h.t.callRange, '#8CC63F', 2); for (const p of e.to) this.add({ k: 'ring', at: p, r: 0.6, c: '#5E8F2E', t0: now, ms: 700, w: 7 }); }
       } else if (e.t === 'level') { this.word({ x: e.at.x, y: e.at.y - 0.7 }, `Level ${e.level}!`, '#FFE28A', now, 19); this.add({ k: 'ring', at: e.at, r: 1.5, c: '#FFE28A', t0: now, ms: 620, w: 8 }); this.burst(e.at, ['#FFE28A', '#FFFFFF', '#F6CE58'], 18, now, 1.9, 1.2); }
-      else if (e.t === 'tired') { this.word({ x: e.at.x, y: e.at.y - 0.6 }, 'Needs a rest', '#F0A08A', now, 14); this.burst(e.at, ['#FFFFFF', '#D9D2BE'], 10, now, 1.1); this.hero = null; }
+      else if (e.t === 'tired') { this.word({ x: e.at.x, y: e.at.y - 0.6 }, 'Resting', '#F0A08A', now, 14); this.burst(e.at, ['#FFFFFF', '#D9D2BE'], 10, now, 1.1); this.hero = null; }
       else if (e.t === 'back') { this.add({ k: 'ring', at: e.at, r: 0.9, c: '#CDEBA0', t0: now, ms: 420, w: 5 }); this.word({ x: e.at.x, y: e.at.y - 0.6 }, 'Back!', '#CDEBA0', now, 14); }
       else if (e.t === 'found') this.word(e.at, `+${e.coins}`, '#F6CE58', now + 120, 13, true);
       else if (e.t === 'duck') { this.word(e.at, 'Quack!', '#FFFFFF', now, 15); this.burst(e.at, ['#FFFFFF', '#F6E08A'], 10, now, 1.2); }

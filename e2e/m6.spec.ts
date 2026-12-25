@@ -67,7 +67,7 @@ test('a week: drag numbers in, read the requests, water it', async ({ page: p },
       if (bad !== undefined) return { i, id: hand[i].id, bad }; } return null; }`) as { i: number; id: number; bad: number };
   expect(pick).not.toBeNull();
   await p.locator('.hand-slot').nth(pick.i).click();
-  await expect(p.locator('.status')).toContainText(/Bright squares take the \d/);
+  await expect(p.locator('.status')).toContainText(/Tap a bright square to plant the \d/);
   // Holding a number lights the cells that can take it, shades the ones that can't, and rings what blocks them.
   expect(await p.locator('svg.board .hint-open, svg.board .hint-seals').count()).toBeGreaterThan(0);
   expect(await p.locator('svg.board .hint-blocked').count()).toBeGreaterThan(0);
@@ -108,15 +108,15 @@ test('a week: drag numbers in, read the requests, water it', async ({ page: p },
   // Inking waits until enough numbers are placed, then shows what the round earned.
   await p.getByRole('button', { name: /Water it/ }).click();
   await expect(p.locator('.status.warn')).toContainText('Plant 1 more number');
-  await expect(p.locator('.status')).toContainText(/Plant 1 more number, or all 2 for \d bonus coins?\./);
+  await expect(p.locator('.status')).toContainText(/Plant 1 more number\. Plant all 2 for \d bonus coins?\./);
   await R(p, '(r) => r.solveHand()');
-  await expect(p.locator('.status')).toContainText(/Every number is planted: \d bonus coins? when you water\./);
+  await expect(p.locator('.status')).toContainText(/Every number is planted\. You'll get \d bonus coins?\./);
   await p.getByRole('button', { name: /Water it/ }).click();
-  await expect(p.getByRole('dialog')).toContainText('Week 1 watered');
+  await expect(p.getByRole('dialog')).toContainText('Week 1 complete');
   await expect(p.getByRole('dialog')).toContainText('Every number planted');
-  await expect(p.getByRole('dialog')).toContainText(/plots? in bloom|No blooms/);
+  await expect(p.getByRole('dialog')).toContainText(/plots? in bloom|No coins/);
   await p.screenshot({ path: info.outputPath('m6-04-inked.png') });
-  await p.getByRole('button', { name: 'On to week 2' }).click();
+  await p.getByRole('button', { name: 'Continue to week 2' }).click();
   await expect(p.locator('.hud-round')).toContainText('Week 2 of 6');
   // Last round's numbers stay on the page; this round's are in hand. They all look the same.
   await expect(p.locator('svg.board .token')).toHaveCount(4);
@@ -133,7 +133,7 @@ test('anything in the garden can move, Pick up all clears it, and any one number
   const hand = await center(p, '.hand');
   await dragTo(p, from, { x: hand.x, y: hand.y - 56 + 10 });
   expect(await R(p, '(r, id) => r.state().tokens.find((t) => t.id === id).cell', old.id)).toBe(-1);
-  await expect(p.locator('.status')).toContainText(/Plant 4 more numbers, or all 5 for \d bonus coins?\./);
+  await expect(p.locator('.status')).toContainText(/Plant 4 more numbers\. Plant all 5 for \d bonus coins?\./);
   // Everything off the page at once, and back again.
   await p.getByRole('button', { name: 'Pick up all' }).click();
   await expect(p.locator('svg.board .token')).toHaveCount(0);
@@ -145,10 +145,10 @@ test('anything in the garden can move, Pick up all clears it, and any one number
   // Any one number may stay in hand, whenever it was dealt.
   await R(p, '(r) => r.solveHand()');
   await R(p, '(r, id) => r.dispatch({ type: "place", id, cell: -1 })', old.id);
-  await expect(p.locator('.status')).toContainText(/Ready to water\. Keep the \d for later, or plant it for \d bonus coins?\./);
+  await expect(p.locator('.status')).toContainText(/Ready to water\. You can keep the \d for later, or plant it for \d bonus coins?\./);
   await p.getByRole('button', { name: /Water it/ }).click();
-  await expect(p.getByRole('dialog')).toContainText('Week 2 watered');
-  await expect(p.getByRole('dialog')).toContainText('Kept back');
+  await expect(p.getByRole('dialog')).toContainText('Week 2 complete');
+  await expect(p.getByRole('dialog')).toContainText('You kept the');
 });
 
 test('coins buy a Hint', async ({ page: p }, info) => {
@@ -156,14 +156,14 @@ test('coins buy a Hint', async ({ page: p }, info) => {
   await R(p, '(r) => r.load({ ...r.state(), gold: 20 })');
   await expect(p.locator('.run-controls .tool')).toHaveCount(1);
   await p.getByRole('button', { name: /^Hint/ }).click();
-  await expect(p.getByRole('dialog')).toContainText('Shows the right number for one empty square');
+  await expect(p.getByRole('dialog')).toContainText('Shows the correct number for one empty square');
   await p.screenshot({ path: info.outputPath('m6-06-hint-sheet.png') });
   await p.getByRole('button', { name: 'Choose a square' }).click();
   await expect(p.locator('svg.board .tool-target').first()).toBeVisible();
   const empty = await R(p, '(r) => [...Array(36).keys()].find((c) => !r.page().stones[c] && !r.state().tokens.some((t) => t.cell === c))') as number;
   const ep = await cellPoint(p, empty);
   await p.mouse.click(ep.x, ep.y);
-  await expect(p.locator('.status')).toContainText(/Hint: a \d belongs there/);
+  await expect(p.locator('.status')).toContainText(/Hint: a \d goes there/);
   await expect(p.locator('svg.board .revealed')).toHaveCount(1);
   await p.screenshot({ path: info.outputPath('m6-07-lens.png') });
   expect(await R(p, '(r) => r.state().gold')).toBe(17);
@@ -190,15 +190,15 @@ test('a garden resumes after the game is closed', async ({ page: p }) => {
   await runOn(p, 'RESUME');
   for (let i = 0; i < 2; i++) await R(p, `(r) => { r.load({ ...r.state(), ink: 3 }); r.solveHand(); r.dispatch({ type: 'ink' }); }`);
   await p.goto('./?test&nosw&screen=title');
-  await expect(p.getByRole('button', { name: /Keep growing/ })).toContainText(/week 3 of 6/i);
-  await p.getByRole('button', { name: /Keep growing/ }).click();
+  await expect(p.getByRole('button', { name: /^Continue/ })).toContainText(/week 3 of 6/i);
+  await p.getByRole('button', { name: /^Continue/ }).click();
   await expect(p.locator('.hud-round')).toContainText('Week 3 of 6');
 });
 
 test('a new week is announced over the garden, lingers, and goes at the first tap', async ({ page: p }, info) => {
   await runOn(p, 'WKTRN4');
   await R(p, `(r) => { r.solveHand(); r.dispatch({ type: 'ink' }); }`);
-  await p.getByRole('button', { name: 'On to week 2' }).click();
+  await p.getByRole('button', { name: 'Continue to week 2' }).click();
   const card = p.locator('.week-card');
   await expect(card).toContainText('Week 2');
   await expect(card).toContainText(/\d new numbers?, 3 new requests/);
@@ -254,9 +254,9 @@ test('losing the last drop of water dries the garden out', async ({ page: p }, i
     if (missed) break;
     await p.keyboard.press('Escape');
   }
-  await expect(p.getByRole('dialog')).toContainText('The garden dried out');
-  await expect(p.getByRole('dialog')).toContainText('a drop of water dried up');
+  await expect(p.getByRole('dialog')).toContainText('Out of water');
+  await expect(p.getByRole('dialog')).toContainText('you lost a drop of water');
   await p.screenshot({ path: info.outputPath('m6-11-ruined.png') });
   await p.getByRole('button', { name: 'See the garden' }).click();
-  await expect(p.locator('.summary-verdict')).toContainText('Dried out in week');
+  await expect(p.locator('.summary-verdict')).toContainText('Out of water in week');
 });

@@ -313,7 +313,7 @@ describe('a run', () => {
     expect(bagCount(s.bag)).toBe(0);
     expect(s.round).toBe(s.setup.rounds);
     expect(s.setup.tools).toEqual(['lens']);
-    expect(act({ ...s, gold: 50, setup: { ...s.setup, tools: ['inkwell'] } }, { type: 'inkwell' }).reason).toMatch(/needs no water/);
+    expect(act({ ...s, gold: 50, setup: { ...s.setup, tools: ['inkwell'] } }, { type: 'inkwell' }).reason).toMatch(/don't use water/);
     s = placeOnSolution(s);
     const r = act(s, { type: 'ink' });
     expect(r.state.phase).toBe('done');

@@ -99,20 +99,20 @@ export interface Skill {
 
 export const SKILLS: Record<SkillId, Skill> = {
   sprout: {
-    id: 'sprout', name: 'Sprout', blurb: 'Room to learn, and to try things.', seedlings: 25, strength: 0.6, swarm: 0.9, speed: 1, coins: 20,
-    giantsFrom: null, pairsFrom: null, score: 0.5, rules: ['25 seedlings', 'Weaker pests', '20 more coins to start'],
+    id: 'sprout', name: 'Sprout', blurb: 'Easy. A good place to start.', seedlings: 25, strength: 0.6, swarm: 0.9, speed: 1, coins: 20,
+    giantsFrom: null, pairsFrom: null, score: 0.5, rules: ['25 seedlings', 'Pests have 40% less health', '+20 starting coins'],
   },
   gardener: {
-    id: 'gardener', name: 'Gardener', blurb: 'The season as it was meant to be.', seedlings: 20, strength: 1, swarm: 1, speed: 1, coins: 0,
-    giantsFrom: 14, pairsFrom: null, score: 1, rules: ['20 seedlings', 'A giant leads each wave from wave 14'],
+    id: 'gardener', name: 'Gardener', blurb: 'Normal.', seedlings: 20, strength: 1, swarm: 1, speed: 1, coins: 0,
+    giantsFrom: 14, pairsFrom: null, score: 1, rules: ['20 seedlings', 'A giant in every wave from wave 14'],
   },
   greenthumb: {
-    id: 'greenthumb', name: 'Green Thumb', blurb: 'A plain maze no longer holds.', seedlings: 15, strength: 1.42, swarm: 1, speed: 1.05, coins: 0,
-    giantsFrom: 9, pairsFrom: 16, score: 1.5, rules: ['15 seedlings', 'Stronger, quicker pests', 'Giants from wave 9, in pairs from 16'],
+    id: 'greenthumb', name: 'Green Thumb', blurb: 'Hard. You need a good maze and a plan.', seedlings: 15, strength: 1.42, swarm: 1, speed: 1.05, coins: 0,
+    giantsFrom: 9, pairsFrom: 16, score: 1.5, rules: ['15 seedlings', 'Pests are faster, with up to 42% more health', 'Giants from wave 9'],
   },
   master: {
-    id: 'master', name: 'Master Gardener', blurb: 'Every coin and every tile has to count.', seedlings: 10, strength: 1.75, swarm: 1, speed: 1.08, coins: 5,
-    giantsFrom: 7, pairsFrom: 13, score: 2, rules: ['10 seedlings', 'Much stronger, quicker pests', 'Giants from wave 7, in pairs from 13'],
+    id: 'master', name: 'Master Gardener', blurb: 'Very hard. Every coin counts.', seedlings: 10, strength: 1.75, swarm: 1, speed: 1.08, coins: 5,
+    giantsFrom: 7, pairsFrom: 13, score: 2, rules: ['10 seedlings', 'Pests are faster, with up to 75% more health', 'Giants from wave 7'],
   },
 };
 export const skillById = (id: string | undefined): Skill => SKILLS[id as SkillId] ?? SKILLS.gardener;
@@ -164,20 +164,20 @@ export interface Pest {
 }
 
 export const PESTS: Record<PestId, Pest> = {
-  slug: { id: 'slug', name: 'Slug', plural: 'slugs', hp: 8, speed: 1.0, armour: 0, moves: 'walks', bounty: 1, threat: 1, text: 'Slow and soft.', tip: 'Anything stops it. A long way round is enough at first.' },
-  snail: { id: 'snail', name: 'Snail', plural: 'snails', hp: 14, speed: 0.75, armour: 0, moves: 'walks', child: { kind: 'slug', count: 1 }, bounty: 1, threat: 2.6, text: 'Its shell cracks to leave a slug.', tip: 'It takes stopping twice, so keep defenders further down the way too.' },
-  beetle: { id: 'beetle', name: 'Beetle', plural: 'beetles', hp: 20, speed: 0.85, armour: 2, moves: 'walks', bounty: 3, bite: 2, threat: 3.6, text: 'Armour takes 2 off every hit.', tip: 'Brambles and quick, light strikes bounce off. Bring defenders that go through armour, or one heavy hit instead of many small ones.' },
-  moth: { id: 'moth', name: 'Moth', plural: 'moths', hp: 6.5, speed: 1.35, armour: 0, moves: 'flies', bounty: 2, threat: 2.6, text: 'Flies straight from the gap to the bed.', tip: 'The maze means nothing to it. Bring defenders that reach flyers. The best strike them twice as hard.' },
-  aphids: { id: 'aphids', name: 'Aphid swarm', plural: 'aphid swarms', hp: 12, speed: 1.1, armour: 0, moves: 'walks', child: { kind: 'aphid', count: 3 }, bounty: 1, threat: 2.6, text: 'Breaks into three aphids.', tip: 'Strike many at once.' },
-  aphid: { id: 'aphid', name: 'Aphid', plural: 'aphids', hp: 4, speed: 1.4, armour: 0, moves: 'walks', bounty: 0, threat: 0.5, text: 'Small and quick.', tip: 'Strike many at once.' },
-  grasshopper: { id: 'grasshopper', name: 'Grasshopper', plural: 'grasshoppers', hp: 9, speed: 1.05, armour: 0, moves: 'hops', bounty: 2, threat: 2.8, text: 'Leaps over any wall one plant thick.', tip: 'Make walls two plants thick where a leap would save it the most, or strike hard along its shortcut.' },
-  mole: { id: 'mole', name: 'Mole', plural: 'moles', hp: 9, speed: 0.6, armour: 0, moves: 'digs', bounty: 3, bite: 2, threat: 5.8, text: 'Digs straight for the bed, under everything.', tip: 'It only comes up now and then, on the straight line from gap to bed. Keep heavy hitters near that line.' },
-  caterpillar: { id: 'caterpillar', name: 'Caterpillar', plural: 'caterpillars', hp: 26, speed: 0.7, armour: 0, moves: 'walks', child: { kind: 'moth', count: 1 }, bounty: 2, threat: 4.8, text: 'Stop it, and a moth flies out.', tip: 'The moth takes off where the caterpillar was stopped. Stop it early in the maze, near something that reaches flyers.' },
-  shieldbug: { id: 'shieldbug', name: 'Shield bug', plural: 'shield bugs', hp: 28, speed: 0.8, armour: 1, moves: 'walks', bounty: 3, bite: 2, threat: 5, shields: { armour: 2, range: 1.3 }, text: 'Pests close to it have 2 more armour.', tip: 'Set a heavy hitter to aim for the strongest, or go through armour.' },
-  wasp: { id: 'wasp', name: 'Wasp', plural: 'wasps', hp: 6.5, speed: 1.5, armour: 0, moves: 'flies', bounty: 2, threat: 4.2, stings: { range: 1.1, seconds: 2.5, every: 3 }, text: 'Flies fast, and stings defenders to sleep.', tip: 'Reach it before it reaches you: defenders with a long reach, kept back from its straight line.' },
-  greatSnail: { id: 'greatSnail', name: 'Great Snail', plural: 'great snails', hp: 240, speed: 0.4, armour: 1, moves: 'walks', child: { kind: 'snail', count: 4 }, bounty: 25, bite: 6, threat: 42, boss: true, text: 'A boss. Slow and huge, and four snails come out of it.', tip: 'It gives you time. Heavy hitters, slows, and something behind them for the snails.' },
-  stagBeetle: { id: 'stagBeetle', name: 'Stag Beetle', plural: 'stag beetles', hp: 150, speed: 0.6, armour: 4, moves: 'walks', child: { kind: 'beetle', count: 2 }, bounty: 25, bite: 6, threat: 46, boss: true, rage: { below: 0.5, speed: 2 }, text: 'A boss. Thick armour, and it charges once it\'s half beaten.', tip: 'Bring what goes through armour. Keep your heaviest hits for the lower half of the maze, where it charges.' },
-  waspQueen: { id: 'waspQueen', name: 'Wasp Queen', plural: 'wasp queens', hp: 150, speed: 0.42, armour: 0, moves: 'flies', bounty: 30, bite: 8, threat: 60, boss: true, brood: { kind: 'wasp', every: 4, most: 5 }, stings: { range: 1.6, seconds: 3, every: 3.5 }, text: 'A boss that flies. Wasps pour out of her as she comes.', tip: 'Only what reaches flyers can touch her. Line her straight path with them.' },
+  slug: { id: 'slug', name: 'Slug', plural: 'slugs', hp: 8, speed: 1.0, armour: 0, moves: 'walks', bounty: 1, threat: 1, text: 'Slow and weak.', tip: 'Any defender can handle it.' },
+  snail: { id: 'snail', name: 'Snail', plural: 'snails', hp: 14, speed: 0.75, armour: 0, moves: 'walks', child: { kind: 'slug', count: 1 }, bounty: 1, threat: 2.6, text: 'Turns into a slug when defeated.', tip: 'You have to defeat it twice, so place defenders along the whole path.' },
+  beetle: { id: 'beetle', name: 'Beetle', plural: 'beetles', hp: 20, speed: 0.85, armour: 2, moves: 'walks', bounty: 3, bite: 2, threat: 3.6, text: 'Its armor blocks 2 damage from every hit.', tip: 'Use defenders that ignore armor, or ones that hit hard. Small, fast hits barely hurt it.' },
+  moth: { id: 'moth', name: 'Moth', plural: 'moths', hp: 6.5, speed: 1.35, armour: 0, moves: 'flies', bounty: 2, threat: 2.6, text: 'Flies straight over your maze.', tip: 'Only defenders marked Ground & air can hit it. Some deal 2× damage to air.' },
+  aphids: { id: 'aphids', name: 'Aphid swarm', plural: 'aphid swarms', hp: 12, speed: 1.1, armour: 0, moves: 'walks', child: { kind: 'aphid', count: 3 }, bounty: 1, threat: 2.6, text: 'Splits into 3 aphids when defeated.', tip: 'Use splash damage and defenders that hit several targets.' },
+  aphid: { id: 'aphid', name: 'Aphid', plural: 'aphids', hp: 4, speed: 1.4, armour: 0, moves: 'walks', bounty: 0, threat: 0.5, text: 'Small and fast.', tip: 'Use splash damage and defenders that hit several targets.' },
+  grasshopper: { id: 'grasshopper', name: 'Grasshopper', plural: 'grasshoppers', hp: 9, speed: 1.05, armour: 0, moves: 'hops', bounty: 2, threat: 2.8, text: 'Jumps over walls that are one tile thick.', tip: 'Make important walls two tiles thick, or put strong defenders where it lands.' },
+  mole: { id: 'mole', name: 'Mole', plural: 'moles', hp: 9, speed: 0.6, armour: 0, moves: 'digs', bounty: 3, bite: 2, threat: 5.8, text: 'Tunnels straight to your seedlings, under the maze.', tip: 'You can only hit it when it comes up. Put strong defenders along the straight line from entrance to exit.' },
+  caterpillar: { id: 'caterpillar', name: 'Caterpillar', plural: 'caterpillars', hp: 26, speed: 0.7, armour: 0, moves: 'walks', child: { kind: 'moth', count: 1 }, bounty: 2, threat: 4.8, text: 'Turns into a moth when defeated.', tip: 'The moth takes off from where the caterpillar was. Defeat it early, near defenders that can hit air.' },
+  shieldbug: { id: 'shieldbug', name: 'Shield bug', plural: 'shield bugs', hp: 28, speed: 0.8, armour: 1, moves: 'walks', bounty: 3, bite: 2, threat: 5, shields: { armour: 2, range: 1.3 }, text: 'Gives pests near it +2 armor.', tip: 'Set a strong defender to target the strongest pest, or use defenders that ignore armor.' },
+  wasp: { id: 'wasp', name: 'Wasp', plural: 'wasps', hp: 6.5, speed: 1.5, armour: 0, moves: 'flies', bounty: 2, threat: 4.2, stings: { range: 1.1, seconds: 2.5, every: 3 }, text: 'Flies fast, and its stings put defenders to sleep for 2.5s.', tip: 'Use long-range defenders that can hit air, placed away from its straight path.' },
+  greatSnail: { id: 'greatSnail', name: 'Great Snail', plural: 'great snails', hp: 240, speed: 0.4, armour: 1, moves: 'walks', child: { kind: 'snail', count: 4 }, bounty: 25, bite: 6, threat: 42, boss: true, text: 'Boss. Slow, with a huge amount of health. Turns into 4 snails when defeated.', tip: 'You have plenty of time. Use heavy hits and slows, and keep some defenders near the exit for the snails.' },
+  stagBeetle: { id: 'stagBeetle', name: 'Stag Beetle', plural: 'stag beetles', hp: 150, speed: 0.6, armour: 4, moves: 'walks', child: { kind: 'beetle', count: 2 }, bounty: 25, bite: 6, threat: 46, boss: true, rage: { below: 0.5, speed: 2 }, text: 'Boss. Heavy armor, and it moves twice as fast below half health.', tip: 'Use defenders that ignore armor, and put your strongest ones in the second half of the path.' },
+  waspQueen: { id: 'waspQueen', name: 'Wasp Queen', plural: 'wasp queens', hp: 150, speed: 0.42, armour: 0, moves: 'flies', bounty: 30, bite: 8, threat: 60, boss: true, brood: { kind: 'wasp', every: 4, most: 5 }, stings: { range: 1.6, seconds: 3, every: 3.5 }, text: 'Flying boss. Releases a wasp every 4 seconds.', tip: 'Only defenders marked Ground & air can hit her. Line them up along her straight path.' },
 };
 export const flies = (k: PestId) => PESTS[k].moves === 'flies';
 
@@ -285,11 +285,11 @@ export interface Defender {
 
 export const DEFENDERS: Record<DefenderId, Defender> = {
   bramble: {
-    id: 'bramble', name: 'Bramble', role: 'Blocks and scratches', tier: 0, elements: [], air: 'no', pierce: false, text: 'Blocks the way, and scratches pests that pass beside it.',
+    id: 'bramble', name: 'Bramble', role: 'Blocks the path', tier: 0, elements: [], air: 'no', pierce: false, text: 'Blocks the path and deals light damage to pests that walk past. Every defender grows from one.',
     levels: [{ cost: 1, damage: 1, range: 1.45, every: 1.0 }],
   },
   hive: {
-    id: 'hive', name: 'Beehive', role: 'Makes coins', tier: 1, elements: [], air: 'no', pierce: false, text: 'Makes honey: coins after every wave. It blocks the way, but never strikes.',
+    id: 'hive', name: 'Beehive', role: 'Earns coins', tier: 1, elements: [], air: 'no', pierce: false, text: 'Earns coins after every wave. It blocks the path but doesn\'t attack.',
     levels: [
       { cost: 12, damage: 0, range: 0, every: 1, honey: 3 },
       { cost: 12, damage: 0, range: 0, every: 1, honey: 6 },
@@ -297,7 +297,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   frog: {
-    id: 'frog', name: 'Frog', role: 'Quick, up close', tier: 1, elements: ['water'], air: 'no', pierce: false, text: 'Quick tongue, on pests that walk.',
+    id: 'frog', name: 'Frog', role: 'Fast, short range', tier: 1, elements: ['water'], air: 'no', pierce: false, text: 'Fast attacks at short range. Slows pests at level 3.',
     levels: [
       { cost: 5, damage: 2, range: 1.6, every: 0.7 },
       { cost: 6, damage: 3, range: 1.8, every: 0.65 },
@@ -305,7 +305,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   hedgehog: {
-    id: 'hedgehog', name: 'Hedgehog', role: 'Through armour', tier: 1, elements: ['earth'], air: 'no', pierce: true, text: 'Bites through armour, close up.',
+    id: 'hedgehog', name: 'Hedgehog', role: 'Ignores armor', tier: 1, elements: ['earth'], air: 'no', pierce: true, text: 'Heavier hits at short range that ignore armor.',
     levels: [
       { cost: 7, damage: 4, range: 1.5, every: 1.1 },
       { cost: 8, damage: 6, range: 1.5, every: 1.0 },
@@ -313,7 +313,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   thrush: {
-    id: 'thrush', name: 'Thrush', role: 'Far, best on flyers', tier: 1, elements: ['air'], air: 'double', pierce: false, text: 'Long reach, and double harm on pests that fly.',
+    id: 'thrush', name: 'Thrush', role: 'Long range, anti-air', tier: 1, elements: ['air'], air: 'double', pierce: false, text: 'Long range, and strong against flying pests.',
     levels: [
       { cost: 8, damage: 2, range: 2.8, every: 0.8 },
       { cost: 8, damage: 3, range: 3.1, every: 0.75 },
@@ -321,7 +321,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   marigold: {
-    id: 'marigold', name: 'Marigold', role: 'Everything in reach', tier: 1, elements: ['sun'], air: 'yes', pierce: false, text: 'Warms every pest in reach at once.',
+    id: 'marigold', name: 'Marigold', role: 'Hits everything near', tier: 1, elements: ['sun'], air: 'yes', pierce: false, text: 'Hits every pest in range at once.',
     levels: [
       { cost: 9, damage: 2, range: 1.7, every: 0.9, targets: 99 },
       { cost: 10, damage: 3, range: 1.9, every: 0.9, targets: 99 },
@@ -329,7 +329,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   toad: {
-    id: 'toad', name: 'Toad', role: 'Slowing splash', tier: 2, elements: ['water', 'earth'], air: 'no', pierce: true, text: 'A heavy splash that slows everything it lands on, through armour.',
+    id: 'toad', name: 'Toad', role: 'Splash and slow', tier: 2, elements: ['water', 'earth'], air: 'no', pierce: true, text: 'Heavy splash damage that ignores armor and slows pests.',
     levels: [
       { cost: 18, damage: 6, range: 1.8, every: 1.2, splash: 1.1, slow: 0.55, slowFor: 1.5 },
       { cost: 14, damage: 9, range: 2.0, every: 1.1, splash: 1.2, slow: 0.5, slowFor: 1.5 },
@@ -337,7 +337,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   dragonfly: {
-    id: 'dragonfly', name: 'Dragonfly', role: 'Two at once, far', tier: 2, elements: ['water', 'air'], air: 'double', pierce: false, text: 'Darts at two pests at once, from far off.',
+    id: 'dragonfly', name: 'Dragonfly', role: 'Fast, long range', tier: 2, elements: ['water', 'air'], air: 'double', pierce: false, text: 'Very fast attacks on several pests at long range. Strong against flying pests.',
     levels: [
       { cost: 18, damage: 3, range: 3.2, every: 0.45, targets: 2 },
       { cost: 14, damage: 4, range: 3.5, every: 0.4, targets: 2 },
@@ -345,7 +345,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   salamander: {
-    id: 'salamander', name: 'Salamander', role: 'Scalds and slows', tier: 2, elements: ['water', 'sun'], air: 'yes', pierce: false, text: 'Scalds every pest in reach and slows them all.',
+    id: 'salamander', name: 'Salamander', role: 'Hits and slows all', tier: 2, elements: ['water', 'sun'], air: 'yes', pierce: false, text: 'Hits and slows every pest in range.',
     levels: [
       { cost: 18, damage: 3, range: 1.8, every: 0.8, targets: 99, slow: 0.7, slowFor: 1 },
       { cost: 14, damage: 4, range: 2.0, every: 0.75, targets: 99, slow: 0.65, slowFor: 1 },
@@ -353,7 +353,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   mantis: {
-    id: 'mantis', name: 'Mantis', role: 'One great strike', tier: 2, elements: ['earth', 'sun'], air: 'yes', pierce: true, aim: 'strong', text: 'One great strike, through any armour.',
+    id: 'mantis', name: 'Mantis', role: 'One big hit', tier: 2, elements: ['earth', 'sun'], air: 'yes', pierce: true, aim: 'strong', text: 'Slow, heavy hits on the strongest pest that ignore armor.',
     levels: [
       { cost: 18, damage: 22, range: 2.0, every: 1.3 },
       { cost: 14, damage: 34, range: 2.2, every: 1.2 },
@@ -361,7 +361,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   owl: {
-    id: 'owl', name: 'Owl', role: 'Very far, pierces', tier: 2, elements: ['earth', 'air'], air: 'double', pierce: true, text: 'Strikes from very far, through armour, and twice as hard on pests that fly.',
+    id: 'owl', name: 'Owl', role: 'Long range, heavy hits', tier: 2, elements: ['earth', 'air'], air: 'double', pierce: true, text: 'Heavy hits from far away that ignore armor. Strong against flying pests.',
     levels: [
       { cost: 18, damage: 9, range: 3.4, every: 1.4 },
       { cost: 14, damage: 14, range: 3.8, every: 1.3 },
@@ -369,7 +369,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   bumblebee: {
-    id: 'bumblebee', name: 'Bumblebee', role: 'Splash on any pest', tier: 2, elements: ['air', 'sun'], air: 'yes', pierce: false, text: 'Stings everything near the pest it chases.',
+    id: 'bumblebee', name: 'Bumblebee', role: 'Fast splash damage', tier: 2, elements: ['air', 'sun'], air: 'yes', pierce: false, text: 'Fast splash damage that works on ground and flying pests.',
     levels: [
       { cost: 18, damage: 4, range: 2.4, every: 0.7, splash: 0.9 },
       { cost: 14, damage: 6, range: 2.6, every: 0.65, splash: 1.0 },
@@ -377,7 +377,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   bullfrog: {
-    id: 'bullfrog', name: 'Bullfrog', role: 'Pushes pests back', tier: 2, elements: ['water'], air: 'no', pierce: false, text: 'A great croak that knocks every pest near it back the way it came.',
+    id: 'bullfrog', name: 'Bullfrog', role: 'Knocks back all', tier: 2, elements: ['water'], air: 'no', pierce: false, text: 'Knocks back every pest in range.',
     levels: [
       { cost: 18, damage: 6, range: 1.9, every: 2.6, targets: 99, push: 1.2 },
       { cost: 14, damage: 10, range: 2.1, every: 2.4, targets: 99, push: 1.5 },
@@ -385,7 +385,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   porcupine: {
-    id: 'porcupine', name: 'Porcupine', role: 'Rouses brambles', tier: 2, elements: ['earth'], air: 'no', pierce: true, text: 'Brambles near it scratch far harder, and through armour.',
+    id: 'porcupine', name: 'Porcupine', role: 'Boosts brambles', tier: 2, elements: ['earth'], air: 'no', pierce: true, text: 'Splash damage, and makes nearby brambles much stronger.',
     levels: [
       { cost: 18, damage: 7, range: 1.6, every: 1.0, splash: 0.9, rouses: { range: 2.3, harm: 2 } },
       { cost: 14, damage: 10, range: 1.7, every: 0.95, splash: 1.0, rouses: { range: 2.8, harm: 4 } },
@@ -393,7 +393,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   kestrel: {
-    id: 'kestrel', name: 'Kestrel', role: 'Hunts the strongest', tier: 2, elements: ['air'], air: 'double', pierce: false, aim: 'strong', text: 'Hovers high and stoops on the strongest pest in a huge reach.',
+    id: 'kestrel', name: 'Kestrel', role: 'Huge range, one target', tier: 2, elements: ['air'], air: 'double', pierce: false, aim: 'strong', text: 'Attacks the strongest pest from very far away. Strong against flying pests.',
     levels: [
       { cost: 18, damage: 13, range: 4.6, every: 1.5 },
       { cost: 14, damage: 20, range: 5.2, every: 1.4 },
@@ -401,7 +401,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   sunflower: {
-    id: 'sunflower', name: 'Sunflower', role: 'Quickens neighbours', tier: 2, elements: ['sun'], air: 'yes', pierce: false, text: 'Defenders near it strike more often, and it warms every pest in reach.',
+    id: 'sunflower', name: 'Sunflower', role: 'Buffs attack speed', tier: 2, elements: ['sun'], air: 'yes', pierce: false, text: 'Gives nearby defenders much more attack speed.',
     levels: [
       { cost: 18, damage: 3, range: 2.0, every: 1.0, targets: 99, hastens: { range: 1.8, by: 0.28 } },
       { cost: 14, damage: 5, range: 2.2, every: 1.0, targets: 99, hastens: { range: 2.3, by: 0.42 } },
@@ -409,7 +409,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   heron: {
-    id: 'heron', name: 'Heron', role: 'Three great stabs', tier: 3, elements: ['water', 'earth', 'air'], air: 'double', pierce: true, aim: 'strong', text: 'Stabs the three strongest pests in a huge reach, through any armour.',
+    id: 'heron', name: 'Heron', role: 'Hits the strongest', tier: 3, elements: ['water', 'earth', 'air'], air: 'double', pierce: true, aim: 'strong', text: 'Heavy hits on the three strongest pests in a huge range.',
     levels: [
       { cost: 55, damage: 34, range: 4.2, every: 1.3, targets: 3 },
       { cost: 35, damage: 52, range: 4.6, every: 1.2, targets: 3 },
@@ -417,7 +417,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   adder: {
-    id: 'adder', name: 'Adder', role: 'Venom, for the biggest', tier: 3, elements: ['water', 'earth', 'sun'], air: 'no', pierce: true, aim: 'strong', text: 'Its venom takes a share of a pest\'s full strength every second, so the bigger they are, the more it takes.',
+    id: 'adder', name: 'Adder', role: 'Boss killer, poison', tier: 3, elements: ['water', 'earth', 'sun'], air: 'no', pierce: true, aim: 'strong', text: 'Splash damage with very strong poison. Best against pests with a lot of health.',
     levels: [
       { cost: 55, damage: 16, range: 2.3, every: 0.8, splash: 0.8, venom: { share: 0.05, seconds: 4 } },
       { cost: 35, damage: 25, range: 2.5, every: 0.75, splash: 0.9, venom: { share: 0.065, seconds: 4 } },
@@ -425,7 +425,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   kingfisher: {
-    id: 'kingfisher', name: 'Kingfisher', role: 'Darts from pest to pest', tier: 3, elements: ['water', 'air', 'sun'], air: 'double', pierce: false, text: 'Strikes one pest, then darts on to the next, and the next.',
+    id: 'kingfisher', name: 'Kingfisher', role: 'Chains between pests', tier: 3, elements: ['water', 'air', 'sun'], air: 'double', pierce: false, text: 'Fast attacks that chain from pest to pest. Strong against flying pests.',
     levels: [
       { cost: 55, damage: 20, range: 3.2, every: 0.75, leaps: 3 },
       { cost: 35, damage: 30, range: 3.5, every: 0.7, leaps: 4 },
@@ -433,7 +433,7 @@ export const DEFENDERS: Record<DefenderId, Defender> = {
     ],
   },
   peacock: {
-    id: 'peacock', name: 'Peacock', role: 'Dazzles, and quickens', tier: 3, elements: ['earth', 'air', 'sun'], air: 'yes', pierce: true, text: 'Fans its tail and every pest in reach stands dazzled. Defenders near it strike more often.',
+    id: 'peacock', name: 'Peacock', role: 'Stuns, buffs speed', tier: 3, elements: ['earth', 'air', 'sun'], air: 'yes', pierce: true, text: 'Stuns every pest in range and gives nearby defenders more attack speed.',
     levels: [
       { cost: 55, damage: 18, range: 2.5, every: 3.0, targets: 99, stun: 1.1, hastens: { range: 2.2, by: 0.4 } },
       { cost: 35, damage: 30, range: 2.8, every: 2.8, targets: 99, stun: 1.35, hastens: { range: 2.6, by: 0.55 } },
@@ -510,8 +510,8 @@ export interface Power {
   slowFor?: number;
 }
 export const POWERS: Record<PowerId, Power> = {
-  acorns: { id: 'acorns', name: 'Acorns', text: 'Shake an oak over a spot: heavy harm to every pest there, flying or not.', radius: 1.4, rest: 30, harm: 9 },
-  rain: { id: 'rain', name: 'Downpour', text: 'A burst of rain on a spot: every pest there slows right down for 5 seconds.', radius: 2.1, rest: 36, slow: 0.4, slowFor: 5 },
+  acorns: { id: 'acorns', name: 'Acorns', text: 'Deals heavy damage to every pest in a small area. Hits ground and air, and ignores armor.', radius: 1.4, rest: 30, harm: 9 },
+  rain: { id: 'rain', name: 'Downpour', text: 'Slows every pest in an area by 60% for 5s. Hits ground and air.', radius: 2.1, rest: 36, slow: 0.4, slowFor: 5 },
 };
 
 // ---- Gifts ---------------------------------------------------------------------------------------
@@ -544,38 +544,38 @@ export interface Gift {
 
 /** Gifts: rules for the rest of the season. After some waves you're offered three and keep one. */
 export const GIFTS: Record<GiftId, Gift> = {
-  windfall: { id: 'windfall', name: 'Windfall', text: 'Coins now: 30, and 25 more for every gift you already have.' },
-  honeyflow: { id: 'honeyflow', name: 'Honey flow', text: 'Beehives make half as much honey again.', until: 2 },
-  thrift: { id: 'thrift', name: 'Thrift', text: 'Digging up and selling give back every coin you spent, so the garden can change shape as often as you like.', until: 2 },
-  gleaning: { id: 'gleaning', name: 'Gleaning', text: 'Every wave that eats no seedlings pays 7 more coins.', until: 2 },
-  seedbank: { id: 'seedbank', name: 'Seed bank', text: 'Five more seedlings in the bed.' },
-  barbs: { id: 'barbs', name: 'Barbs', text: 'Brambles scratch through armour, and 2 harder.' },
-  tangle: { id: 'tangle', name: 'Tangle', text: 'A bramble\'s scratch slows a pest by a fifth for a moment.' },
-  hawthorn: { id: 'hawthorn', name: 'Hawthorn', text: 'Brambles grow tall enough to scratch pests that fly, and 1 harder.' },
-  spring: { id: 'spring', name: 'Cold spring', text: 'Water defenders slow everything they strike by a quarter.', needs: 'water' },
-  whetstone: { id: 'whetstone', name: 'Whetstone', text: 'Earth defenders strike 30% harder.', needs: 'earth' },
-  tailwind: { id: 'tailwind', name: 'Tailwind', text: 'Air defenders reach 0.8 tiles further.', needs: 'air' },
-  heatwave: { id: 'heatwave', name: 'Heat wave', text: 'Sun defenders strike 30% more often.', needs: 'sun' },
-  companions: { id: 'companions', name: 'Good companions', text: 'Companion planting counts double: 24% more harm for each other element beside a defender.', folk: 'wild' },
-  oldhands: { id: 'oldhands', name: 'Old hands', text: 'A defender strikes 1% harder for every pest it has stopped, up to 40%.', until: 2 },
-  wildflowers: { id: 'wildflowers', name: 'Wildflowers', text: 'Defenders you haven\'t upgraded strike 60% harder. Grow wide, not tall.', until: 2 },
-  pruning: { id: 'pruning', name: 'Hard pruning', text: 'Defenders at their best strike 25% harder. Grow tall, not wide.' },
-  mulch: { id: 'mulch', name: 'Mulch', text: 'Every defender reaches 0.3 tiles further.' },
-  purestrain: { id: 'purestrain', name: 'Pure strain', text: 'While you have only one element or branch, your defenders strike 50% harder.', mono: 1, until: 1 },
-  vigour: { id: 'vigour', name: 'Hybrid vigour', text: 'Hybrids and great defenders strike 25% harder.', from: 1, folk: 'wild' },
-  firstlight: { id: 'firstlight', name: 'First frost', text: 'Every pest comes in 10% weaker.' },
-  scarecrow: { id: 'scarecrow', name: 'Scarecrow', text: 'Pests that fly are a third slower.' },
-  duck: { id: 'duck', name: 'The duck', text: 'A duck guards the bed. In every wave, it snaps up the first pest to get there.' },
-  nightshade: { id: 'nightshade', name: 'Nightshade', text: 'A pest worn down to an eighth of its strength is finished off. Bosses aren\'t.' },
-  oak: { id: 'oak', name: 'The old oak', text: 'Acorns and Downpour are ready twice as often.', until: 2 },
-  tea: { id: 'tea', name: 'Strong tea', text: 'Your keeper\'s call rests 40% less.', keeper: true },
-  tales: { id: 'tales', name: 'Old tales', text: 'Your keeper learns half as fast again.', keeper: true, until: 1 },
-  boots: { id: 'boots', name: 'Good boots', text: 'Your keeper moves twice as fast, with a third more spirit.', keeper: true },
-  scion: { id: 'scion', name: 'Grafting knife', text: 'Grafts cost half as much.', until: 1 },
-  kinship: { id: 'kinship', name: 'One big family', text: 'Kin counts double: 24% more harm for each of its own branch beside a defender.', folk: 'burrow' },
-  newmoon: { id: 'newmoon', name: 'New moon', text: 'Night falls on two waves out of three, the last one too.', folk: 'dusk' },
-  thermals: { id: 'thermals', name: 'Thermals', text: 'A bird you\'ve moved strikes 40% harder in the next wave.', folk: 'flock' },
-  leafmould: { id: 'leafmould', name: 'Leaf mould', text: 'Every wave a defender has stood counts twice.', folk: 'grove', until: 2 },
+  windfall: { id: 'windfall', name: 'Windfall', text: 'Get 30 coins now, plus 25 for each gift you already have.' },
+  honeyflow: { id: 'honeyflow', name: 'Honey flow', text: 'Beehives earn 50% more coins.', until: 2 },
+  thrift: { id: 'thrift', name: 'Full refund', text: 'Selling gives back 100% of the coins you spent, so you can rebuild whenever you like.', until: 2 },
+  gleaning: { id: 'gleaning', name: 'Clean sweep', text: '+7 coins after every wave where you lose no seedlings.', until: 2 },
+  seedbank: { id: 'seedbank', name: 'Seed bank', text: '+5 seedlings.' },
+  barbs: { id: 'barbs', name: 'Barbs', text: 'Brambles get +2 damage and ignore armor.' },
+  tangle: { id: 'tangle', name: 'Tangle', text: 'Brambles slow pests by 20% for 0.7s.' },
+  hawthorn: { id: 'hawthorn', name: 'Tall brambles', text: 'Brambles get +1 damage and can hit air.' },
+  spring: { id: 'spring', name: 'Cold spring', text: 'Water defenders slow targets by 25% for 1s.', needs: 'water' },
+  whetstone: { id: 'whetstone', name: 'Whetstone', text: 'Earth defenders get +30% damage.', needs: 'earth' },
+  tailwind: { id: 'tailwind', name: 'Tailwind', text: 'Wind defenders get +0.8 range.', needs: 'air' },
+  heatwave: { id: 'heatwave', name: 'Heat wave', text: 'Sun defenders get +30% attack speed.', needs: 'sun' },
+  companions: { id: 'companions', name: 'Good companions', text: 'The Companions bonus is doubled: +24% damage for each different element next to a defender.', folk: 'wild' },
+  oldhands: { id: 'oldhands', name: 'Experience', text: 'Defenders get +1% damage for each pest they\'ve defeated, up to +40%.', until: 2 },
+  wildflowers: { id: 'wildflowers', name: 'Wildflowers', text: 'Level 1 defenders get +60% damage.', until: 2 },
+  pruning: { id: 'pruning', name: 'Full grown', text: 'Level 3 defenders get +25% damage.' },
+  mulch: { id: 'mulch', name: 'Mulch', text: 'All defenders get +0.3 range.' },
+  purestrain: { id: 'purestrain', name: 'Specialist', text: 'All defenders get +50% damage while you have only one element or branch unlocked.', mono: 1, until: 1 },
+  vigour: { id: 'vigour', name: 'Hybrid vigor', text: 'Defenders made from two or more elements get +25% damage.', from: 1, folk: 'wild' },
+  firstlight: { id: 'firstlight', name: 'First frost', text: 'All pests have 10% less health.' },
+  scarecrow: { id: 'scarecrow', name: 'Scarecrow', text: 'Flying pests move 33% slower.' },
+  duck: { id: 'duck', name: 'The duck', text: 'A duck eats the first pest to reach your seedlings each wave, except bosses.' },
+  nightshade: { id: 'nightshade', name: 'Nightshade', text: 'Pests below 12.5% health are defeated instantly, except bosses.' },
+  oak: { id: 'oak', name: 'The old oak', text: 'Acorns and Downpour recharge twice as fast.', until: 2 },
+  tea: { id: 'tea', name: 'Strong tea', text: 'Your keeper\'s ability gets -40% cooldown.', keeper: true },
+  tales: { id: 'tales', name: 'Fast learner', text: 'Your keeper gets +50% XP.', keeper: true, until: 1 },
+  boots: { id: 'boots', name: 'Good boots', text: 'Your keeper moves twice as fast and gets +33% health.', keeper: true },
+  scion: { id: 'scion', name: 'Gardening shears', text: 'Branch upgrades cost 50% less.', until: 1 },
+  kinship: { id: 'kinship', name: 'One big family', text: 'The Kin bonus is doubled: +24% damage for each defender of the same branch next to it.', folk: 'burrow' },
+  newmoon: { id: 'newmoon', name: 'New moon', text: 'Two out of every three waves happen at night.', folk: 'dusk' },
+  thermals: { id: 'thermals', name: 'Thermals', text: 'A bird you moved gets +40% damage in the next wave.', folk: 'flock' },
+  leafmould: { id: 'leafmould', name: 'Fertilizer', text: 'The Deep roots bonus builds up twice as fast.', folk: 'grove', until: 2 },
 };
 export const GIFT_IDS = Object.keys(GIFTS) as GiftId[];
 /** The numbers behind the gifts. */
@@ -601,10 +601,10 @@ export interface ShedItem {
 
 /** Improvements for the season, bought in the Shed with coins, in ranks. */
 export const SHED: Record<ShedId, ShedItem> = {
-  compost: { id: 'compost', name: 'Compost heap', text: 'Coins kept through a wave earn more interest, with a higher cap.', costs: [20, 40, 60], ranks: ['10%, up to 10', '12%, up to 20', '15%, up to 35', '20%, up to 50'] },
-  thorns: { id: 'thorns', name: 'Sharp thorns', text: 'Brambles scratch harder.', costs: [15, 30, 50], ranks: ['1 harm', '2 harm', '3 harm', '4 harm'] },
-  frame: { id: 'frame', name: 'Cold frame', text: 'Growing and upgrading cost less.', costs: [20, 40, 60], ranks: ['full price', '10% off', '20% off', '30% off'] },
-  can: { id: 'can', name: 'Watering can', text: 'Every defender strikes harder.', costs: [25, 45, 70], ranks: ['as they are', '+10% harm', '+20% harm', '+30% harm'] },
+  compost: { id: 'compost', name: 'Compost heap', text: 'Earn more interest on the coins you save.', costs: [20, 40, 60], ranks: ['10%, up to 10 coins', '12%, up to 20 coins', '15%, up to 35 coins', '20%, up to 50 coins'] },
+  thorns: { id: 'thorns', name: 'Sharp thorns', text: 'Brambles deal more damage.', costs: [15, 30, 50], ranks: ['1 damage', '2 damage', '3 damage', '4 damage'] },
+  frame: { id: 'frame', name: 'Cold frame', text: 'Defenders and level upgrades cost less.', costs: [20, 40, 60], ranks: ['full price', '10% off', '20% off', '30% off'] },
+  can: { id: 'can', name: 'Watering can', text: 'All defenders deal more damage.', costs: [25, 45, 70], ranks: ['no bonus', '+10% damage', '+20% damage', '+30% damage'] },
 };
 
 /** What each rank of each improvement does, by rank (0 = none bought). */

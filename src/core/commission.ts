@@ -197,28 +197,28 @@ export function isMet(c: Commission, v: View): boolean {
 /** The commission as one sentence. */
 export function describe(c: Commission, page: Page): string {
   switch (c.kind) {
-    case 'line-min': return `${lineName(c.axis, c.line)} adds to ${c.min} or more`;
-    case 'line-max': return `${lineName(c.axis, c.line)} adds to ${c.max} or less`;
+    case 'line-min': return `${lineName(c.axis, c.line)} adds up to ${c.min} or more`;
+    case 'line-max': return `${lineName(c.axis, c.line)} adds up to ${c.max} or less`;
     case 'no-number': return `No ${c.n} in ${lineName(c.axis, c.line).toLowerCase()}`;
     case 'zone': return `Every ${c.n} sits in ${zoneWord(c.zone, page.size)}`;
     case 'seal-count': return `Make ${c.count} ${c.count === 1 ? 'plot' : 'plots'} bloom`;
     case 'seal-op': return `Make a ${OP_WORD[c.op]} plot bloom`;
     case 'seal-cage': return `Make ${cageName(page, c.cage)} bloom`;
     case 'empty-cage': return `Leave ${cageName(page, c.cage)} empty`;
-    case 'line-count-max': return `${lineName(c.axis, c.line)} holds ${c.max} ${c.max === 1 ? 'number' : 'numbers'} or fewer`;
+    case 'line-count-max': return `${lineName(c.axis, c.line)} has ${c.max} ${c.max === 1 ? 'number' : 'numbers'} or fewer`;
     case 'fill-line': return `Fill ${lineName(c.axis, c.line).toLowerCase()}`;
-    case 'equal-lines': return `${c.axis === 'row' ? 'Rows' : 'Columns'} ${c.a + 1} and ${c.b + 1} add to the same total, ${c.min} or more`;
+    case 'equal-lines': return `${c.axis === 'row' ? 'Rows' : 'Columns'} ${c.a + 1} and ${c.b + 1} add up to the same total, ${c.min} or more`;
     case 'no-seal-line': return `No blooming plot touches ${lineName(c.axis, c.line).toLowerCase()}`;
-    case 'diagonal-min': return page.diagonal ? `The diagonal from the top-left adds to ${c.min} or more` : `The long diagonal adds to ${c.min} or more`;
+    case 'diagonal-min': return page.diagonal ? `The diagonal from the top left adds up to ${c.min} or more` : `The long diagonal adds up to ${c.min} or more`;
     case 'rising': return `Column ${c.line + 1} rises from top to bottom, ${c.count} numbers or more`;
     case 'parity-line': return `Only ${c.even ? 'even' : 'odd'} numbers in ${lineName(c.axis, c.line).toLowerCase()}, ${c.count} or more`;
     case 'fill-page': return 'Fill every square';
     case 'seal-all': return 'Make every plot bloom';
-    case 'corners-min': return `The four corners add to ${c.min} or more`;
-    case 'quarter-min': return `${quarterWord(c.quarter, page.size)} adds to ${c.min} or more`;
+    case 'corners-min': return `The four corners add up to ${c.min} or more`;
+    case 'quarter-min': return `${quarterWord(c.quarter, page.size)} adds up to ${c.min} or more`;
     case 'seal-op-count': return `Make ${c.count} ${OP_WORD[c.op]} plots bloom`;
     case 'place-line': return `Plant a ${c.n} in ${lineName(c.axis, c.line).toLowerCase()}`;
-    case 'line-count-min': return `${lineName(c.axis, c.line)} holds ${c.min} numbers or more`;
+    case 'line-count-min': return `${lineName(c.axis, c.line)} has ${c.min} or more numbers`;
     case 'seal-line': return `Make a plot touching ${lineName(c.axis, c.line).toLowerCase()} bloom`;
     case 'seal-big': return `Make a plot of ${c.size} or more squares bloom`;
   }

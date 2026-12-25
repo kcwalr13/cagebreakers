@@ -218,7 +218,7 @@ export function Board({ s }: { s: SiegeState }) {
   return (
     <canvas ref={canvas} class={`siege-board${zoom.value ? ' zoomed' : ''}${arming.value ? ' aiming' : ''}`} role="img"
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel}
-      aria-label={lv ? `Wave ${lv.wave}: ${lv.about} pests in the garden` : `${f.map.name} before wave ${s.wave}: the pests' way is ${len} tiles long, with ${s.placed.length} planted`} />
+      aria-label={lv ? `Wave ${lv.wave}: ${lv.about} pests in the garden` : `${f.map.name} before wave ${s.wave}: the path is ${len} tiles long, with ${s.placed.length} planted`} />
   );
 }
 

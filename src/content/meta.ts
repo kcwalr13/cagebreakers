@@ -26,13 +26,13 @@ export interface Item {
 }
 
 export const ITEMS: readonly Item[] = [
-  { id: 'quill', kind: 'tool', name: 'Extra', price: 20, text: 'Draw one extra number this week.' },
-  { id: 'gilder', kind: 'tool', name: 'Double', price: 25, text: 'This week, blooming plots pay double.' },
-  { id: 'eraser', kind: 'tool', name: 'Dig', price: 30, after: 'cloister', text: 'Dig up a stone: it becomes one of your numbers, free to move like any other.' },
-  { id: 'inkwell', kind: 'tool', name: 'Refill', price: 40, after: 'long-night', text: 'Refill a drop of water.' },
+  { id: 'quill', kind: 'tool', name: 'Extra', price: 20, text: 'Get one extra number this week.' },
+  { id: 'gilder', kind: 'tool', name: 'Double', price: 25, text: 'Plots in bloom pay double this week.' },
+  { id: 'eraser', kind: 'tool', name: 'Dig', price: 30, after: 'cloister', text: 'Turn a stone into one of your numbers, so you can move it.' },
+  { id: 'inkwell', kind: 'tool', name: 'Refill', price: 40, after: 'long-night', text: 'Get back one drop of water.' },
   { id: 'purse-1', kind: 'upgrade', name: 'Seed Money', price: 20, text: 'Start every map garden with 3 coins.' },
   { id: 'purse-2', kind: 'upgrade', name: 'Seed Money II', price: 40, needs: 'purse-1', text: 'Start every map garden with 6 coins.' },
-  { id: 'bounty-hunter', kind: 'upgrade', name: 'Green Thumb', price: 40, after: 'counting-house', text: 'Each bonus request pays 1 more coin.' },
+  { id: 'bounty-hunter', kind: 'upgrade', name: 'Green Thumb', price: 40, after: 'counting-house', text: 'Bonus requests pay 1 more coin each.' },
   { id: 'deeper-inkwell', kind: 'upgrade', name: 'Bigger Can', price: 60, after: 'long-night', text: 'Start every map garden with one more drop of water.' },
   { id: 'second-strap', kind: 'upgrade', name: 'Second Pocket', price: 50, after: 'grand-folio', text: 'Carry a fourth tool.' },
   { id: 'newsprint', kind: 'style', name: 'Cottage Garden', price: 30, after: 'bare-vellum', text: 'A sunny cottage look: soft pastels, petal pinks and rounded type.' },

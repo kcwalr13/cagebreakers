@@ -52,7 +52,7 @@ function Header() {
       <button class="icon-btn" aria-label="Back" onClick={goBack}><Icon name="back" /></button>
       <div class="title">
         <div class="title-page">Garden {p.seed}</div>
-        <div class="title-sub">{sealed.value.size} of {p.cages.length} cages sealed</div>
+        <div class="title-sub">{sealed.value.size} of {p.cages.length} plots in bloom</div>
       </div>
       <button class="icon-btn" aria-label="Undo" disabled={!history.value.length} onClick={undo}><Icon name="undo" /></button>
       <button class="icon-btn" aria-label="New page" onClick={() => newPage()}><Icon name="newPage" /></button>
@@ -69,14 +69,14 @@ function Status() {
     const n = placed.value[sel.cell];
     return (
       <div class="status">
-        <span>Moving the {n}. Tap a cell for it.</span>
+        <span>Moving the {n}. Tap a square to put it there.</span>
         <button class="pill-btn" onClick={() => { removeAt(sel.cell); selection.value = null; }}>
           <Icon name="remove" class="ico" />Remove
         </button>
       </div>
     );
   }
-  if (sel?.kind === 'tray') return <div class="status">Planting {sel.n}s. Bright squares take it; flowering ones make a plot bloom.</div>;
+  if (sel?.kind === 'tray') return <div class="status">Planting {sel.n}s. Tap a bright square. The ones with a flower make a plot bloom.</div>;
   return <div class="status" role="status" />;
 }
 
@@ -122,7 +122,7 @@ export function ToyScreen() {
       {complete.value ? <Complete /> : (
         <>
           {!seenIntro.value ? (
-            <div class="tray-label">Drag a number into the garden. When a plot's numbers make its target, it blooms.</div>
+            <div class="tray-label">Drag a number into the garden. A plot blooms when its numbers make its target.</div>
           ) : null}
           <Tray />
         </>

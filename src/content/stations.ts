@@ -117,11 +117,11 @@ export interface Region {
   stars: number;
 }
 export const REGIONS: readonly Region[] = [
-  { id: 'village', name: 'The Village', blurb: 'Where every gardener starts.', stars: 0 },
-  { id: 'orchard', name: 'The Orchard', blurb: 'Twists on the puzzle: fences, lost labels and crossed paths.', stars: 8 },
-  { id: 'botanic', name: 'The Botanic Garden', blurb: 'More twists: shade, runners, bean poles, elbow room and tidy plots.', stars: 20 },
-  { id: 'estate', name: 'The Estate', blurb: 'Bigger gardens, 7×7 and 8×8, with their own twists.', stars: 24 },
-  { id: 'wild', name: 'The Wild Wood', blurb: 'Every twist at once.', stars: 42 },
+  { id: 'village', name: 'The Village', blurb: 'The basics. Start here.', stars: 0 },
+  { id: 'orchard', name: 'The Orchard', blurb: 'New rules: fences, lost labels and crossed paths.', stars: 8 },
+  { id: 'botanic', name: 'The Botanic Garden', blurb: 'More new rules: shade, runners, bean poles, elbow room and tidy plots.', stars: 20 },
+  { id: 'estate', name: 'The Estate', blurb: 'Bigger gardens, 7×7 and 8×8.', stars: 24 },
+  { id: 'wild', name: 'The Wild Wood', blurb: 'The hardest gardens, with several twists at once.', stars: 42 },
 ];
 export const regionById = (id: RegionId): Region => REGIONS.find((r) => r.id === id)!;
 
@@ -176,44 +176,44 @@ export interface Station {
 
 export const STATIONS: readonly Station[] = [
   // The Village
-  { id: 'window-box', name: 'The Window Box', region: 'village', twist: 'A small 5×5 garden, grown in four weeks.', ...season('five'), after: [], price: 0, stars: [70, 90], at: [0, 0], plant: 'daisy' },
-  { id: 'copy-desk', name: 'The Kitchen Garden', region: 'village', twist: 'A standard garden.', ...season('six'), after: [], price: 0, stars: [100, 126], at: [0, 1], plant: 'marigold' },
-  { id: 'herb-spiral', name: 'The Herb Spiral', region: 'village', twist: 'A Zen garden: every number at once, no requests, no water. Just the puzzle.', ...zen('five'), after: ['copy-desk'], price: 8, stars: [0, 0], at: [0, 2], plant: 'lavender' },
-  { id: 'cloister', name: 'The Rock Garden', region: 'village', twist: 'More stones: a gentle garden.', ...season('six-rocks'), brings: 'corners-min', after: ['copy-desk'], price: 12, stars: [105, 132], at: [1, 0], plant: 'thrift' },
+  { id: 'window-box', name: 'The Window Box', region: 'village', twist: 'A small 5×5 garden that takes four weeks.', ...season('five'), after: [], price: 0, stars: [70, 90], at: [0, 0], plant: 'daisy' },
+  { id: 'copy-desk', name: 'The Kitchen Garden', region: 'village', twist: 'A standard 6×6 garden.', ...season('six'), after: [], price: 0, stars: [100, 126], at: [0, 1], plant: 'marigold' },
+  { id: 'herb-spiral', name: 'The Herb Spiral', region: 'village', twist: 'A Zen garden: just the puzzle, with no requests or water.', ...zen('five'), after: ['copy-desk'], price: 8, stars: [0, 0], at: [0, 2], plant: 'lavender' },
+  { id: 'cloister', name: 'The Rock Garden', region: 'village', twist: 'More stones to start with, so it\'s easier.', ...season('six-rocks'), brings: 'corners-min', after: ['copy-desk'], price: 12, stars: [105, 132], at: [1, 0], plant: 'thrift' },
   { id: 'bare-vellum', name: 'The Fallow Field', region: 'village', twist: 'No stones at all.', ...season('six-fallow'), brings: 'quarter-min', after: ['copy-desk'], price: 12, stars: [85, 112], at: [1, 2], plant: 'poppy' },
-  { id: 'bee-garden', name: 'The Bee Garden', region: 'village', twist: 'The bees are busy: every bonus request pays 2 more coins.', ...season('six'), bountyBonus: 2, after: ['cloister'], price: 16, reveal: { kind: 'stars-at', station: 'cloister', stars: 3 }, stars: [115, 145], at: [2, 0], plant: 'borage' },
-  { id: 'counting-house', name: 'The Market Garden', region: 'village', twist: 'Only + and × plots.', ...season('six-market'), brings: 'seal-op-count', after: ['cloister', 'bare-vellum'], price: 20, stars: [100, 129], at: [2, 1], plant: 'sunflower' },
+  { id: 'bee-garden', name: 'The Bee Garden', region: 'village', twist: 'Bonus requests pay 2 extra coins.', ...season('six'), bountyBonus: 2, after: ['cloister'], price: 16, reveal: { kind: 'stars-at', station: 'cloister', stars: 3 }, stars: [115, 145], at: [2, 0], plant: 'borage' },
+  { id: 'counting-house', name: 'The Market Garden', region: 'village', twist: 'Plots only use + and ×.', ...season('six-market'), brings: 'seal-op-count', after: ['cloister', 'bare-vellum'], price: 20, stars: [100, 129], at: [2, 1], plant: 'sunflower' },
   // The Orchard
-  { id: 'espalier', name: 'The Espalier', region: 'orchard', twist: 'Fences: a < or > between two squares says which number is bigger.', ...season('six-fences'), after: ['counting-house'], price: 24, stars: [90, 118], at: [0, 0], plant: 'apple-blossom' },
-  { id: 'lost-labels', name: 'The Lost Labels', region: 'orchard', twist: 'Plots show only their target: adding, taking away, multiplying or dividing can make it.', ...season('six-hidden'), after: ['counting-house'], price: 24, stars: [100, 127], at: [0, 2], plant: 'cornflower' },
-  { id: 'long-night', name: 'The Dry Spell', region: 'orchard', twist: 'Two drops of water, each worth double at harvest.', ...season('six'), startInk: 2, inkBonus: 20, after: ['espalier'], price: 28, stars: [105, 137], at: [1, 0], plant: 'cosmos' },
-  { id: 'knot-garden', name: 'The Knot Garden', region: 'orchard', twist: 'Crossed paths: no number repeats on either long diagonal.', ...season('six-diagonal'), after: ['espalier', 'lost-labels'], price: 28, stars: [95, 122], at: [1, 1], plant: 'rose' },
-  { id: 'tea-garden', name: 'The Tea Garden', region: 'orchard', twist: 'A Zen garden with fences: just the puzzle.', ...zen('six-fences'), after: ['lost-labels'], price: 20, stars: [0, 0], at: [1, 2], plant: 'camellia' },
-  { id: 'grand-folio', name: 'The Long Season', region: 'orchard', twist: 'Eight weeks, with fewer numbers dealt in each.', page: 'six', rounds: 8, deal: [3, 3, 3, 3, 3, 3, 3], after: ['long-night'], price: 36, stars: [115, 150], at: [2, 0], plant: 'dahlia' },
-  { id: 'secret-garden', name: 'The Secret Garden', region: 'orchard', twist: 'Lost labels behind fences: plots show only their target, and fences say which number is bigger.', ...season('six-hidden-fences'), after: ['tea-garden'], price: 32, reveal: { kind: 'zen-perfect' }, stars: [95, 120], at: [2, 2], plant: 'bluebell' },
+  { id: 'espalier', name: 'The Espalier', region: 'orchard', twist: 'Fences: a < or > between two squares shows which number is bigger.', ...season('six-fences'), after: ['counting-house'], price: 24, stars: [90, 118], at: [0, 0], plant: 'apple-blossom' },
+  { id: 'lost-labels', name: 'The Lost Labels', region: 'orchard', twist: 'Lost labels: plots show their target, but not whether to add, subtract, multiply or divide.', ...season('six-hidden'), after: ['counting-house'], price: 24, stars: [100, 127], at: [0, 2], plant: 'cornflower' },
+  { id: 'long-night', name: 'The Dry Spell', region: 'orchard', twist: 'You only start with 2 drops of water, but each one left is worth double points.', ...season('six'), startInk: 2, inkBonus: 20, after: ['espalier'], price: 28, stars: [105, 137], at: [1, 0], plant: 'cosmos' },
+  { id: 'knot-garden', name: 'The Knot Garden', region: 'orchard', twist: 'Crossed paths: numbers can\'t repeat on either diagonal.', ...season('six-diagonal'), after: ['espalier', 'lost-labels'], price: 28, stars: [95, 122], at: [1, 1], plant: 'rose' },
+  { id: 'tea-garden', name: 'The Tea Garden', region: 'orchard', twist: 'A Zen garden with fences.', ...zen('six-fences'), after: ['lost-labels'], price: 20, stars: [0, 0], at: [1, 2], plant: 'camellia' },
+  { id: 'grand-folio', name: 'The Long Season', region: 'orchard', twist: 'Eight weeks, with fewer numbers each week.', page: 'six', rounds: 8, deal: [3, 3, 3, 3, 3, 3, 3], after: ['long-night'], price: 36, stars: [115, 150], at: [2, 0], plant: 'dahlia' },
+  { id: 'secret-garden', name: 'The Secret Garden', region: 'orchard', twist: 'Lost labels and fences together.', ...season('six-hidden-fences'), after: ['tea-garden'], price: 32, reveal: { kind: 'zen-perfect' }, stars: [95, 120], at: [2, 2], plant: 'bluebell' },
   // The Estate
-  { id: 'allotment', name: 'The Allotment', region: 'estate', twist: 'A 7×7 garden, numbers 1 to 7, over seven weeks.', ...season('seven'), after: ['grand-folio', 'knot-garden'], price: 40, stars: [130, 168], at: [0, 1], plant: 'sweet-pea' },
+  { id: 'allotment', name: 'The Allotment', region: 'estate', twist: 'A 7×7 garden with numbers 1 to 7. Takes seven weeks.', ...season('seven'), after: ['grand-folio', 'knot-garden'], price: 40, stars: [130, 168], at: [0, 1], plant: 'sweet-pea' },
   { id: 'vineyard', name: 'The Vineyard', region: 'estate', twist: 'A 7×7 garden with fences.', ...season('seven-fences'), after: ['allotment'], price: 44, stars: [125, 160], at: [1, 0], plant: 'grape-hyacinth' },
-  { id: 'moon-garden', name: 'The Moon Garden', region: 'estate', twist: 'A 7×7 garden of lost labels: plots show only their target.', ...season('seven-hidden'), after: ['allotment'], price: 44, stars: [130, 169], at: [1, 2], plant: 'moonflower' },
-  { id: 'stone-garden', name: 'The Stone Garden', region: 'estate', twist: 'A 7×7 Zen garden: just the puzzle.', ...zen('seven'), after: ['vineyard'], price: 36, stars: [0, 0], at: [2, 0], plant: 'iris' },
-  { id: 'walled-garden', name: 'The Walled Garden', region: 'estate', twist: 'An 8×8 garden, numbers 1 to 8, over eight weeks.', ...season('eight'), after: ['vineyard', 'moon-garden'], price: 56, stars: [185, 239], at: [2, 1], plant: 'peony' },
-  { id: 'orangery', name: 'The Orangery', region: 'estate', twist: 'A warm 8×8 garden: more stones, and every bonus request pays 1 more coin.', ...season('eight-gentle'), bountyBonus: SEASONS[8].bountyBonus + 1, after: ['moon-garden'], price: 48, reveal: { kind: 'streak', days: 7 }, stars: [205, 262], at: [2, 2], plant: 'orange-blossom' },
-  { id: 'maze', name: 'The Maze', region: 'estate', twist: 'An 8×8 garden of crossed paths: no number repeats on either long diagonal.', ...season('eight-diagonal'), after: ['walled-garden'], price: 64, stars: [180, 230], at: [3, 1], plant: 'tulip' },
+  { id: 'moon-garden', name: 'The Moon Garden', region: 'estate', twist: 'A 7×7 garden with lost labels.', ...season('seven-hidden'), after: ['allotment'], price: 44, stars: [130, 169], at: [1, 2], plant: 'moonflower' },
+  { id: 'stone-garden', name: 'The Stone Garden', region: 'estate', twist: 'A 7×7 Zen garden.', ...zen('seven'), after: ['vineyard'], price: 36, stars: [0, 0], at: [2, 0], plant: 'iris' },
+  { id: 'walled-garden', name: 'The Walled Garden', region: 'estate', twist: 'An 8×8 garden with numbers 1 to 8. Takes eight weeks.', ...season('eight'), after: ['vineyard', 'moon-garden'], price: 56, stars: [185, 239], at: [2, 1], plant: 'peony' },
+  { id: 'orangery', name: 'The Orangery', region: 'estate', twist: 'An easier 8×8 garden with more stones. Bonus requests pay 1 extra coin.', ...season('eight-gentle'), bountyBonus: SEASONS[8].bountyBonus + 1, after: ['moon-garden'], price: 48, reveal: { kind: 'streak', days: 7 }, stars: [205, 262], at: [2, 2], plant: 'orange-blossom' },
+  { id: 'maze', name: 'The Maze', region: 'estate', twist: 'An 8×8 garden with crossed paths: numbers can\'t repeat on either diagonal.', ...season('eight-diagonal'), after: ['walled-garden'], price: 64, stars: [180, 230], at: [3, 1], plant: 'tulip' },
   // The Botanic Garden
-  { id: 'shade-garden', name: 'The Shade Garden', region: 'botanic', twist: 'Shade: shady squares take even numbers.', ...season('six-shade'), after: ['counting-house', 'espalier', 'lost-labels'], price: 24, stars: [95, 120], at: [0, 0], plant: 'hosta' },
-  { id: 'strawberry-patch', name: 'The Strawberry Patch', region: 'botanic', twist: 'Runners: a berry between two squares joins numbers one apart, like 3 and 4.', ...season('six-runners'), after: ['counting-house', 'espalier', 'lost-labels'], price: 24, stars: [95, 120], at: [0, 2], plant: 'strawberry' },
-  { id: 'parterre', name: 'The Parterre', region: 'botanic', twist: 'Tidy plots: no number repeats inside a plot.', ...season('six-tidy'), after: ['shade-garden'], price: 24, stars: [95, 124], at: [1, 0], plant: 'pansy' },
-  { id: 'bean-rows', name: 'The Bean Rows', region: 'botanic', twist: 'Bean poles: numbers climb each pole, every one bigger than the one before it, from root to tip.', ...season('six-poles'), after: ['shade-garden', 'strawberry-patch'], price: 28, stars: [95, 119], at: [1, 1], plant: 'runner-bean' },
-  { id: 'topiary', name: 'The Topiary', region: 'botanic', twist: 'Elbow room: no number touches the same number, not even at a corner.', ...season('six-elbow'), after: ['strawberry-patch'], price: 28, stars: [95, 123], at: [1, 2], plant: 'clematis' },
-  { id: 'moss-garden', name: 'The Moss Garden', region: 'botanic', twist: 'A Zen garden of shade and runners: just the puzzle.', ...zen('six-shade-runners'), after: ['parterre'], price: 20, stars: [0, 0], at: [2, 0], plant: 'moss-rose' },
-  { id: 'physic-garden', name: 'The Physic Garden', region: 'botanic', twist: 'A 7×7 garden of bean poles and runners.', ...season('seven-poles-runners'), after: ['bean-rows', 'topiary'], price: 40, reveal: { kind: 'weeklies', count: 3 }, stars: [120, 157], at: [2, 2], plant: 'chamomile' },
+  { id: 'shade-garden', name: 'The Shade Garden', region: 'botanic', twist: 'Shade: hatched squares only take even numbers.', ...season('six-shade'), after: ['counting-house', 'espalier', 'lost-labels'], price: 24, stars: [95, 120], at: [0, 0], plant: 'hosta' },
+  { id: 'strawberry-patch', name: 'The Strawberry Patch', region: 'botanic', twist: 'Runners: a strawberry between two squares means their numbers are one apart, like 3 and 4.', ...season('six-runners'), after: ['counting-house', 'espalier', 'lost-labels'], price: 24, stars: [95, 120], at: [0, 2], plant: 'strawberry' },
+  { id: 'parterre', name: 'The Parterre', region: 'botanic', twist: 'Tidy plots: numbers can\'t repeat inside a plot.', ...season('six-tidy'), after: ['shade-garden'], price: 24, stars: [95, 124], at: [1, 0], plant: 'pansy' },
+  { id: 'bean-rows', name: 'The Bean Rows', region: 'botanic', twist: 'Bean poles: numbers get bigger along each pole, from the round end to the leafy end.', ...season('six-poles'), after: ['shade-garden', 'strawberry-patch'], price: 28, stars: [95, 119], at: [1, 1], plant: 'runner-bean' },
+  { id: 'topiary', name: 'The Topiary', region: 'botanic', twist: 'Elbow room: a number can\'t touch the same number, not even at a corner.', ...season('six-elbow'), after: ['strawberry-patch'], price: 28, stars: [95, 123], at: [1, 2], plant: 'clematis' },
+  { id: 'moss-garden', name: 'The Moss Garden', region: 'botanic', twist: 'A Zen garden with shade and runners.', ...zen('six-shade-runners'), after: ['parterre'], price: 20, stars: [0, 0], at: [2, 0], plant: 'moss-rose' },
+  { id: 'physic-garden', name: 'The Physic Garden', region: 'botanic', twist: 'A 7×7 garden with bean poles and runners.', ...season('seven-poles-runners'), after: ['bean-rows', 'topiary'], price: 40, reveal: { kind: 'weeklies', count: 3 }, stars: [120, 157], at: [2, 2], plant: 'chamomile' },
   // The Wild Wood
   { id: 'bramble', name: 'The Bramble', region: 'wild', twist: 'Lost labels and fences together.', ...season('six-hidden-fences'), after: ['walled-garden', 'maze'], price: 64, stars: [95, 120], at: [0, 1], plant: 'wild-rose' },
-  { id: 'hedgerow', name: 'The Hedgerow', region: 'wild', twist: 'A 7×7 garden of fences and crossed paths.', ...season('seven-diagonal-fences'), after: ['bramble'], price: 72, stars: [125, 159], at: [1, 0], plant: 'honeysuckle' },
-  { id: 'meadow', name: 'The Wildflower Meadow', region: 'wild', twist: 'A 7×7 garden of lost labels and crossed paths.', ...season('seven-hidden-diagonal'), after: ['bramble'], price: 72, stars: [135, 170], at: [1, 2], plant: 'buttercup' },
-  { id: 'fern-hollow', name: 'The Fern Hollow', region: 'wild', twist: 'An 8×8 Zen garden with fences: just the puzzle.', ...zen('eight-fences'), after: ['hedgerow'], price: 56, stars: [0, 0], at: [2, 0], plant: 'fern' },
-  { id: 'old-oak', name: 'The Old Oak', region: 'wild', twist: 'An 8×8 garden with every twist: lost labels, fences and crossed paths.', ...season('eight-all'), after: ['hedgerow', 'meadow'], price: 96, stars: [175, 224], at: [2, 1], plant: 'snowdrop' },
-  { id: 'fairy-ring', name: 'The Fairy Ring', region: 'wild', twist: 'A 5×5 Zen garden with every twist.', ...zen('five-all'), after: ['meadow'], price: 40, reveal: { kind: 'blooms', plants: 5 }, stars: [0, 0], at: [2, 2], plant: 'foxglove' },
+  { id: 'hedgerow', name: 'The Hedgerow', region: 'wild', twist: 'A 7×7 garden with fences and crossed paths.', ...season('seven-diagonal-fences'), after: ['bramble'], price: 72, stars: [125, 159], at: [1, 0], plant: 'honeysuckle' },
+  { id: 'meadow', name: 'The Wildflower Meadow', region: 'wild', twist: 'A 7×7 garden with lost labels and crossed paths.', ...season('seven-hidden-diagonal'), after: ['bramble'], price: 72, stars: [135, 170], at: [1, 2], plant: 'buttercup' },
+  { id: 'fern-hollow', name: 'The Fern Hollow', region: 'wild', twist: 'An 8×8 Zen garden with fences.', ...zen('eight-fences'), after: ['hedgerow'], price: 56, stars: [0, 0], at: [2, 0], plant: 'fern' },
+  { id: 'old-oak', name: 'The Old Oak', region: 'wild', twist: 'An 8×8 garden with lost labels, fences and crossed paths.', ...season('eight-all'), after: ['hedgerow', 'meadow'], price: 96, stars: [175, 224], at: [2, 1], plant: 'snowdrop' },
+  { id: 'fairy-ring', name: 'The Fairy Ring', region: 'wild', twist: 'A 5×5 Zen garden with lost labels, fences and crossed paths.', ...zen('five-all'), after: ['meadow'], price: 40, reveal: { kind: 'blooms', plants: 5 }, stars: [0, 0], at: [2, 2], plant: 'foxglove' },
 ];
 
 export const stationById = (id: string): Station | undefined => STATIONS.find((s) => s.id === id);

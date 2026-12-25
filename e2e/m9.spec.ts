@@ -74,7 +74,7 @@ test('a Zen garden: no requests, no water, and full bloom without a Hint finds t
   await R(p, OPEN_ALL);
   await go(p, 'map');
   await p.getByRole('button', { name: /^The Herb Spiral/ }).click();
-  await expect(p.getByRole('dialog')).toContainText('Every plot in bloom, with no Hint');
+  await expect(p.getByRole('dialog')).toContainText('Every plot in bloom, no Hints');
   await p.getByRole('button', { name: 'Begin' }).click();
   await expect(p.locator('.zen-note')).toBeVisible();
   await expect(p.locator('.commission')).toHaveCount(0);

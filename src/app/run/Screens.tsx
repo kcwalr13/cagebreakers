@@ -18,16 +18,16 @@ function Close() {
 
 /** What each tool does, in one or two plain sentences. */
 export const TOOL_TEXT: Record<ToolId, string> = {
-  lens: 'Shows the right number for one empty square, the one it holds in the finished garden. It stays shown until harvest.',
-  quill: 'Draws one extra number this week.',
-  gilder: 'This week, every blooming plot pays double when you water.',
-  eraser: 'Digs up one stone and makes it one of your numbers: it stays where it is, and can move like any other.',
-  inkwell: 'Refills one drop of water, up to what your can held at the start.',
+  lens: 'Shows the correct number for one empty square. The hint stays visible until the end.',
+  quill: 'Gives you one extra number this week.',
+  gilder: 'Plots in bloom pay double this week.',
+  eraser: 'Turns a stone into one of your numbers, so you can move it.',
+  inkwell: 'Gives back one drop of water, up to the amount you started with.',
 };
 
 const TOOL_LABEL: Record<ToolId, string> = {
-  lens: 'Choose a square', quill: 'Draw a number', gilder: 'Double this week',
-  eraser: 'Choose a stone', inkwell: 'Refill a drop',
+  lens: 'Choose a square', quill: 'Get a number', gilder: 'Double this week',
+  eraser: 'Choose a stone', inkwell: 'Refill one drop',
 };
 
 export function ToolSheet({ tool }: { tool: ToolId }) {
@@ -39,7 +39,7 @@ export function ToolSheet({ tool }: { tool: ToolId }) {
   const empty = p.stones.map((_, c) => c).filter((c) => !p.stones[c] && !tokenAt(s, c) && !s.revealed.includes(c)).length;
   const printed = p.stones.filter(Boolean).length;
   const why = s.gold < cost ? `You have ${s.gold} ${s.gold === 1 ? 'coin' : 'coins'}.`
-    : tool === 'lens' && !empty ? 'There is no empty square left to look at.'
+    : tool === 'lens' && !empty ? 'There are no empty squares left.'
         : tool === 'eraser' && !printed ? 'There are no stones left to dig up.'
           : instant && !instant.ok ? `${instant.reason}.` : null;
   const buy = () => {
@@ -65,7 +65,7 @@ export function RoundSheet() {
   if (!li || !s || !p) return null;
   const r = li.record;
   const over = s.phase !== 'arrange';
-  const title = s.phase === 'done' ? (s.setup.zen ? 'Finished!' : 'Harvest!') : s.phase === 'ruined' ? 'The garden dried out' : `Week ${r.round} watered`;
+  const title = s.phase === 'done' ? (s.setup.zen ? 'Finished!' : 'Harvest!') : s.phase === 'ruined' ? 'Out of water' : `Week ${r.round} complete`;
   const gained = r.bountyGold + r.sealGold + r.fullHandGold + (r.perfectGold ?? 0);
   const choice = r.round < s.setup.rounds;
   return (
@@ -75,7 +75,7 @@ export function RoundSheet() {
         {li.posted.map((c, i) => {
           const ok = li.met[i];
           const outcome = c.required
-            ? (ok ? 'Met' : 'Missed: a drop of water dried up')
+            ? (ok ? 'Met' : 'Missed: you lost a drop of water')
             : (ok ? `+${c.gold} ${c.gold === 1 ? 'coin' : 'coins'}` : 'Not met');
           return (
             <li key={i} class={`${ok ? 'ok' : c.required ? 'miss' : 'no'}`}>
@@ -86,7 +86,7 @@ export function RoundSheet() {
         })}
         <li class={r.seals ? 'ok' : 'no'}>
           <span class="il-mark"><Icon name="seal" class="ico" /></span>
-          <span class="il-text"><span>{r.seals} {r.seals === 1 ? 'plot' : 'plots'} in bloom</span><span class="il-out">{r.seals ? `+${r.sealGold} ${r.sealGold === 1 ? 'coin' : 'coins'}` : 'No blooms this week'}</span></span>
+          <span class="il-text"><span>{r.seals} {r.seals === 1 ? 'plot' : 'plots'} in bloom</span><span class="il-out">{r.seals ? `+${r.sealGold} ${r.sealGold === 1 ? 'coin' : 'coins'}` : 'No coins this week'}</span></span>
         </li>
         {s.setup.zen ? (
           <li class={r.perfect ? 'ok' : 'no'}>
@@ -98,7 +98,7 @@ export function RoundSheet() {
           <li class={r.fullHand ? 'ok' : 'no'}>
             <span class="il-mark">{r.fullHand ? <Icon name="check" class="ico" /> : null}</span>
             <span class="il-text">
-              <span>{r.fullHand ? 'Every number planted' : `Kept back: the ${li.spare.join(' and ')}, dealt again later`}</span>
+              <span>{r.fullHand ? 'Every number planted' : `You kept the ${li.spare.join(' and ')}. You'll get it again later`}</span>
               <span class="il-out">{r.fullHand ? `+${r.fullHandGold} ${r.fullHandGold === 1 ? 'coin' : 'coins'}` : 'No bonus'}</span>
             </span>
           </li>
@@ -107,10 +107,10 @@ export function RoundSheet() {
       <p class="ink-total">
         {gained ? <>+{gained} {gained === 1 ? 'coin' : 'coins'} this week. </> : null}
         {s.setup.zen ? null : s.phase === 'ruined' ? 'No water left.' : `${s.ink} ${s.ink === 1 ? 'drop' : 'drops'} of water left.`}
-        {!over && s.round < s.setup.rounds ? ` ${bagCount(s.bag)} numbers still to come.` : null}
+        {!over && s.round < s.setup.rounds ? ` ${bagCount(s.bag)} numbers left to come.` : null}
       </p>
       <div class="row-btns">
-        <button class="btn primary wide" onClick={() => (sheet.value = null)}>{over ? 'See the garden' : s.round === s.setup.rounds ? 'On to harvest week' : `On to week ${s.round}`}</button>
+        <button class="btn primary wide" onClick={() => (sheet.value = null)}>{over ? 'See the garden' : s.round === s.setup.rounds ? 'Continue to harvest week' : `Continue to week ${s.round}`}</button>
       </div>
     </>
   );
@@ -129,7 +129,7 @@ function LeafPanel() {
       <div class="leaf-earned"><Icon name="leaf" class="ico leaf" /><b>+{r.leaf}</b> {r.leaf === 1 ? 'seed' : 'seeds'}</div>
       <div class="muted-sm">
         {[
-          r.fromScore ? `${r.fromScore} for your ${s.phase === 'done' ? 'score' : 'coins'}` : s.phase === 'ruined' ? 'A dried-out garden saves a few seeds, for the coins you kept' : '',
+          r.fromScore ? `${r.fromScore} for your ${s.phase === 'done' ? 'score' : 'coins'}` : s.phase === 'ruined' ? 'You still get a few seeds for the coins you kept' : '',
           r.fromStars ? `${r.fromStars} for ${r.newStars === 1 ? 'a new star' : `${r.newStars} new stars`}` : '',
           r.fromDaily ? `${r.fromDaily} for the Daily Garden${r.allFour ? ', with all four today' : ''}` : '',
           r.fromWeekly ? `${r.fromWeekly} for this week's Weekly Garden` : '',
@@ -165,10 +165,10 @@ function RunSummary() {
     <div class="column summary">
       <header class="header"><button class="icon-btn" aria-label="Back to title" onClick={goBack}><Icon name="back" /></button><div class="title">{station ? <span class="title-page">{station.name}</span> : null}</div></header>
       <div class={`summary-verdict ${done ? 'won' : 'lost'}`}>
-        <h1>{done ? (s.setup.zen ? 'Finished!' : 'Harvest!') : `Dried out in week ${s.records.length}`}</h1>
+        <h1>{done ? (s.setup.zen ? 'Finished!' : 'Harvest!') : `Out of water in week ${s.records.length}`}</h1>
         <p class="score"><b>{score.total}</b> points</p>
         <p class="muted-sm">{s.setup.zen ? `${sealed.value.size} of ${p.cages.length} plots in bloom${s.revealed.length ? `, ${s.revealed.length} ${s.revealed.length === 1 ? 'Hint' : 'Hints'} used` : ', no Hints'}.`
-          : done ? `${score.gold} coins kept, plus ${score.ink} ${score.ink === 1 ? 'drop' : 'drops'} of water × ${s.setup.inkBonus}.` : `${score.gold} coins kept. A dried-out garden earns no water bonus.`}</p>
+          : done ? `${score.gold} coins kept, plus ${score.ink} ${score.ink === 1 ? 'drop' : 'drops'} of water × ${s.setup.inkBonus}.` : `${score.gold} coins kept. No water bonus this time.`}</p>
       </div>
       <LeafPanel />
       <div class="summary-page">
@@ -194,12 +194,12 @@ function RunSummary() {
       <div class="spacer" />
       {s.daily ? (
         <div class="row-btns">
-          <button class="btn primary grow" onClick={() => startDaily(daily!.day, true, daily!.size)}>Grow today's garden again</button>
+          <button class="btn primary grow" onClick={() => startDaily(daily!.day, true, daily!.size)}>Play today's garden again</button>
           <button class="btn" onClick={() => (screen.value = 'title')}>Title</button>
         </div>
       ) : s.weekly ? (
         <div class="row-btns">
-          <button class="btn primary grow" onClick={() => startWeekly(s.weekly!, true)}>Grow this week's garden again</button>
+          <button class="btn primary grow" onClick={() => startWeekly(s.weekly!, true)}>Play this week's garden again</button>
           <button class="btn" onClick={() => (screen.value = 'title')}>Title</button>
         </div>
       ) : (

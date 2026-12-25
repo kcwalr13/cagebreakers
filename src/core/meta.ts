@@ -204,8 +204,8 @@ export function clueOf(st: Station): string {
   switch (r.kind) {
     case 'stars-at': return `Earn all ${r.stars} stars at ${stationById(r.station)!.name} to find it.`;
     case 'streak': return `Keep a daily streak for ${r.days} days to find it.`;
-    case 'zen-perfect': return 'Finish a Zen garden in full bloom without a Hint to find it.';
-    case 'blooms': return `Grow ${r.plants} plants at home until they bloom to find it.`;
+    case 'zen-perfect': return 'Finish a Zen garden with every plot in bloom and no Hints to find it.';
+    case 'blooms': return `Grow ${r.plants} plants in your home garden until they bloom to find it.`;
     case 'weeklies': return `Finish ${r.count} Weekly Gardens to find it.`;
   }
 }
@@ -408,7 +408,7 @@ export function recordRun(p: Profile, s: RunState, when: string): Profile {
 
 /** Why an item can't be bought now, or null when it can. */
 export function cantBuy(p: Profile, item: Item): string | null {
-  if (owns(p, item.id)) return 'Already yours';
+  if (owns(p, item.id)) return 'You already own this';
   if (item.after && !p.filled.includes(item.after)) return `Opens when you finish ${stationById(item.after)!.name}`;
   if (item.needs && !owns(p, item.needs)) return `Needs ${ITEMS.find((i) => i.id === item.needs)!.name}`;
   if (p.leaf < item.price) return `Costs ${item.price} seeds`;

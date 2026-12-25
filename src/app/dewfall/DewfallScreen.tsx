@@ -200,15 +200,15 @@ function Solved({ p, a }: { p: Puzzle; a: Attempt }) {
   return (
     <section class="df-solved" aria-label="Solved">
       <h2>Solved <Stars n={a.lit.length ? 1 : 2} /></h2>
-      <p>{a.lit.length ? `With the lantern's help: ${a.lit.length} ${a.lit.length === 1 ? 'square' : 'squares'} lit.${stars === 2 ? ' Your best is still two stars.' : ' Solve it without the lantern for the second star.'}`
-        : `The slug's trail: ${p.trail.length} squares from the gap in the hedge to the bed.`}</p>
+      <p>{a.lit.length ? `You used the lantern ${a.lit.length} ${a.lit.length === 1 ? 'time' : 'times'}.${stars === 2 ? ' Your best is still 2 stars.' : ' Solve it without the lantern to get 2 stars.'}`
+        : 'You solved it without the lantern.'}</p>
       <div class="row-btns">
         {next ? <button class="btn primary grow" aria-label={`Next: ${puzzleName(next)}`} onClick={() => openPuzzle(next)}>Next puzzle</button> : null}
         {ref?.kind === 'book'
-          ? <button class={`btn ${next ? '' : 'primary '}grow`} onClick={() => { backTo.value = null; screen.value = 'dewbook'; }}>The book</button>
-          : <button class="btn primary grow" onClick={() => { backTo.value = null; screen.value = 'title'; }}>Back to the title</button>}
+          ? <button class={`btn ${next ? '' : 'primary '}grow`} onClick={() => { backTo.value = null; screen.value = 'dewbook'; }}>All puzzles</button>
+          : <button class="btn primary grow" onClick={() => { backTo.value = null; screen.value = 'title'; }}>Back to menu</button>}
       </div>
-      <button class="btn wide quiet" onClick={() => replay(a.id)}>Play it again</button>
+      <button class="btn wide quiet" onClick={() => replay(a.id)}>Play again</button>
     </section>
   );
 }
@@ -219,15 +219,15 @@ function Status({ a }: { a: Attempt }) {
   if (lanternAsked.value) {
     return (
       <div class="status with-action holding" role="status">
-        <span>The lantern lights one square. This puzzle then earns one star, not two.</span>
-        <button class="pill-btn" onClick={() => lantern(true)}><Icon name="lanternLight" class="ico" />Light</button>
+        <span>The lantern shows you one square, but you'll only get 1 star for this puzzle instead of 2.</span>
+        <button class="pill-btn" onClick={() => lantern(true)}><Icon name="lanternLight" class="ico" />Use it</button>
       </div>
     );
   }
   const ref = parseId(a.id);
   const marked = a.marks.some((x) => x !== UNKNOWN);
   if (ref?.kind === 'book' && ref.n === 1 && !marked) return <div class="status intro" role="status">{CHAPTERS[ref.chapter]!.blurb}</div>;
-  return <div class="status" role="status">{brush.value === TRAIL ? 'Tap or drag to mark the trail. Tap a count to fill its settled line.' : 'Tap or drag to mark squares the trail misses.'}</div>;
+  return <div class="status" role="status">{brush.value === TRAIL ? 'Tap or drag to mark trail squares. Tap an edge number to fill in the rest of its line.' : 'Tap or drag to mark squares that aren\'t on the trail.'}</div>;
 }
 
 function Tools({ a }: { a: Attempt }) {
@@ -259,7 +259,7 @@ function Hud({ a }: { a: Attempt }) {
       <button class="icon-btn" aria-label="Back" onClick={goBack}><Icon name="back" /></button>
       <span class="hud-round"><Icon name="dewfall" class="ico inline-ico" /> <b>{puzzleName(a.id).replace('Daily Dewfall, ', 'Daily, ')}</b></span>
       {best ? <Stars n={best} /> : null}
-      <button class={`icon-btn${sure ? ' warn' : ''}`} aria-label={sure ? 'Tap again to take every mark away' : 'Start over'} disabled={a.solved}
+      <button class={`icon-btn${sure ? ' warn' : ''}`} aria-label={sure ? 'Tap again to clear everything' : 'Start over'} disabled={a.solved}
         onClick={() => { if (!sure) { setSure(true); return; } setSure(false); doDew({ type: 'reset' }); }}>
         <Icon name="remove" />
       </button>
@@ -299,7 +299,7 @@ export function DewfallScreen() {
       <div class="board-wrap dew-wrap" style={{ '--aspect': `${sizeOf(p).w / sizeOf(p).h}` }} onClick={() => crawl !== null && setCrawl(null)}>
         <Garden p={p} a={a} crawl={crawl} />
       </div>
-      {a.solved ? (crawl === null ? <Solved p={p} a={a} /> : <div class="status">The slug's trail, from the hedge to the bed.</div>) : (
+      {a.solved ? (crawl === null ? <Solved p={p} a={a} /> : <div class="status">Solved!</div>) : (
         <>
           <Status a={a} />
           <Tools a={a} />
@@ -318,10 +318,10 @@ export function DewBookScreen() {
     <div class="column dew-book">
       <header class="header">
         <button class="icon-btn" aria-label="Back to title" onClick={goBack}><Icon name="back" /></button>
-        <div class="title"><div class="title-page">The Dewfall book</div></div>
+        <div class="title"><div class="title-page">Dewfall puzzles</div></div>
         <span class="hud-stat" aria-label={`${totals.stars} stars`}><Icon name="star" class="ico star on" /><b>{totals.stars}</b></span>
       </header>
-      <p class="df-book-note">{totals.solved} of {totals.of} puzzles solved. Two stars for each one solved without the lantern.</p>
+      <p class="df-book-note">{totals.solved} of {totals.of} puzzles solved. Solve a puzzle without the lantern to get 2 stars.</p>
       <div class="df-chapters">
         {CHAPTERS.map((ch, i) => {
           const isOpen = chapterOpen(prof, i);
@@ -332,7 +332,7 @@ export function DewBookScreen() {
                 <h2>{isOpen ? null : <Icon name="lock" class="ico inline-ico" />}{ch.name}</h2>
                 <span class="df-ch-count">{isOpen ? `${solved} of ${ch.count}` : ''}{isOpen && starsIn(prof, i) ? <> · <Icon name="star" class="ico xs star on" />{starsIn(prof, i)}</> : null}</span>
               </div>
-              <p class="df-ch-blurb">{isOpen ? ch.blurb : `Opens when ${UNLOCK_AFTER} puzzles in ${CHAPTERS[i - 1]!.name} are solved (${solvedIn(prof, i - 1)} so far).`}</p>
+              <p class="df-ch-blurb">{isOpen ? ch.blurb : `Solve ${UNLOCK_AFTER} puzzles in ${CHAPTERS[i - 1]!.name} to unlock (${solvedIn(prof, i - 1)} of ${UNLOCK_AFTER} so far).`}</p>
               {isOpen ? (
                 <div class="df-puzzles">
                   {Array.from({ length: ch.count }, (_, k) => {
@@ -374,17 +374,37 @@ export function DewHelp() {
     <>
       <div class="sheet-head"><h2><Icon name="dewfall" class="ico inline-ico big" /> Dewfall</h2>
         <button class="icon-btn" onClick={() => (sheet.value = null)} aria-label="Close"><Icon name="close" /></button></div>
-      <p>A slug crossed the garden in the night, in through the gap in the hedge and down to the bed. Find its trail. It goes from square to square, never beside itself: two trail squares side by side are always steps of the trail. It may touch itself at a corner. There is only ever one trail that fits.</p>
-      <p><b>The counts</b> above and down the right say how many trail squares each column and row holds. Mist (<svg class="df-mist-inline" viewBox="0 0 22 14" aria-hidden="true"><Mist x={11} y={7} /></svg>) hides a count. Tap a count to fill the rest of its line once it's settled.</p>
+      <div class="gs-how">
+        <h3>Goal</h3>
+        <p>Find the path a slug took across the garden, from the entrance at the top to the seedling bed at the bottom. There's only one correct trail.</p>
+        <h3>The trail</h3>
+        <ul>
+          <li>It's one unbroken line that moves up, down, left or right, never diagonally.</li>
+          <li>It never runs alongside itself. If two trail squares are next to each other, they're one step apart on the trail. Touching at a corner is fine.</li>
+        </ul>
+        <h3>The numbers on the edges</h3>
+        <p>Each one tells you how many trail squares are in that row or column. Mist (<svg class="df-mist-inline" viewBox="0 0 22 14" aria-hidden="true"><Mist x={11} y={7} /></svg>) means the number is hidden.</p>
+        <h3>Clues in the garden</h3>
+      </div>
       <ul class="df-help-clues">
-        <li><Sample clue={{ kind: 'dew', cell: 0, n: 3 }} /><span><b>Dew</b> is never on the trail. It counts the trail squares among the eight around it.</span></li>
-        <li><Sample clue={{ kind: 'leaf', cell: 0, n: 2 }} /><span><b>A leaf</b> is never on the trail. It counts the trail squares among the four beside it.</span></li>
-        <li><Sample clue={{ kind: 'scarecrow', cell: 0, dir: 1, n: 2 }} /><span><b>A scarecrow</b> is never on the trail. It counts the trail squares it can see the way it faces, all the way to the edge.</span></li>
-        <li><Sample clue={{ kind: 'pebble', cell: 0 }} trail /><span><b>A pebble</b> is on the trail, which runs straight over it.</span></li>
-        <li><Sample clue={{ kind: 'acorn', cell: 0 }} trail /><span><b>An acorn</b> is on the trail, which turns on it.</span></li>
-        <li><Sample clue={{ kind: 'glint', cell: 0 }} trail /><span><b>A glint</b> is a square known to be on the trail.</span></li>
+        <li><Sample clue={{ kind: 'dew', cell: 0, n: 3 }} /><span><b>Dew:</b> how many of the 8 squares around it are on the trail. The dew itself never is.</span></li>
+        <li><Sample clue={{ kind: 'leaf', cell: 0, n: 2 }} /><span><b>Leaf:</b> how many of the 4 squares next to it are on the trail. The leaf itself never is.</span></li>
+        <li><Sample clue={{ kind: 'scarecrow', cell: 0, dir: 1, n: 2 }} /><span><b>Scarecrow:</b> how many trail squares there are in the direction it faces, all the way to the edge. The scarecrow itself is never on the trail.</span></li>
+        <li><Sample clue={{ kind: 'pebble', cell: 0 }} trail /><span><b>Pebble:</b> on the trail, which goes straight through it.</span></li>
+        <li><Sample clue={{ kind: 'acorn', cell: 0 }} trail /><span><b>Acorn:</b> on the trail, which turns here.</span></li>
+        <li><Sample clue={{ kind: 'glint', cell: 0 }} trail /><span><b>Glint:</b> on the trail.</span></li>
       </ul>
-      <p><b>Mark squares</b> by tapping or dragging: with <b>Trail</b> for the trail, with <b>Not trail</b> for squares it misses. Tap a marked square again to clear it. A clue turns pale when your marks meet it, and red when they break it. The <b>lantern</b> lights one square: one you marked wrong if there is one, else one the clues decide next. A puzzle solved without it earns two stars, with it one.</p>
+      <div class="gs-how">
+        <h3>Marking squares</h3>
+        <ul>
+          <li>Use <b>Trail</b> to mark squares on the trail and <b>Not trail</b> to rule squares out. Tap or drag.</li>
+          <li>Tap a marked square again to clear it.</li>
+          <li>Tap an edge number to fill in the rest of its line, once there's only one way to do it.</li>
+          <li>A clue fades when it's complete and turns red when something's wrong.</li>
+        </ul>
+        <h3>Stuck?</h3>
+        <p>The <b>lantern</b> shows you one square. Solve a puzzle without it to get 2 stars instead of 1.</p>
+      </div>
     </>
   );
 }

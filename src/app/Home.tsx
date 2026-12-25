@@ -34,7 +34,7 @@ function tapTile(at: number) {
   const h = homeHand.value;
   if (!h) { sheet.value = { kind: 'home-tile', at }; return; }
   if (h.kind === 'packet') say(plantInHome(at, h.species), `${SPECIES[h.species].name} planted.`);
-  else if (h.kind === 'stock') say(layInHome(at, h.item), `${homeItem(h.item).name} laid.`);
+  else if (h.kind === 'stock') say(layInHome(at, h.item), `${homeItem(h.item).name} placed.`);
   else if (h.from !== at) say(moveInHome(h.from, at), 'Moved.');
   homeHand.value = null;
 }
@@ -67,8 +67,8 @@ export function HomeScreen() {
   const packets = [...new Set(home.tray)];
   const note = homeNote.value;
   const holding = h?.kind === 'packet' ? `Tap an empty bed to plant the ${SPECIES[h.species].name.toLowerCase()}.`
-    : h?.kind === 'stock' ? `Tap a grass square to lay the ${homeItem(h.item).name.toLowerCase()}.`
-      : h?.kind === 'move' ? `Tap where the ${tileName(h.from).toLowerCase()} goes.` : null;
+    : h?.kind === 'stock' ? `Tap an empty square to place the ${homeItem(h.item).name.toLowerCase()}.`
+      : h?.kind === 'move' ? `Tap where to move the ${tileName(h.from).toLowerCase()}.` : null;
   return (
     <div class="column home-screen">
       <Header title="Home Garden" sub={`${growing} ${growing === 1 ? 'plant' : 'plants'} growing, ${blooming} in bloom`} />
@@ -78,12 +78,12 @@ export function HomeScreen() {
         </div>
       </div>
       <div class={`status home-status${note?.warn ? ' warn' : ''}`} role="status">
-        <span>{holding ?? note?.text ?? `Plants grow with every week you water, in any garden: ${p.stats.weeks} so far.`}</span>
+        <span>{holding ?? note?.text ?? `Your plants grow each time you finish a week in any garden. Weeks so far: ${p.stats.weeks}.`}</span>
         {h ? <button class="pill-btn" onClick={() => (homeHand.value = null)}>Cancel</button> : null}
       </div>
       <div class="home-tray">
         {packets.length || stock.length ? (
-          <div class="packets" role="group" aria-label="Seed packets to plant, and things to lay">
+          <div class="packets" role="group" aria-label="Seed packets to plant, and things to place">
             {packets.map((sp) => {
               const n = home.tray.filter((x) => x === sp).length;
               return (
@@ -102,7 +102,7 @@ export function HomeScreen() {
               </button>
             ))}
           </div>
-        ) : <p class="muted-sm">Finish a garden and it leaves you a seed packet of its flower to plant here.</p>}
+        ) : <p class="muted-sm">Finish a garden to get a seed packet you can plant here.</p>}
       </div>
       <Tip id="home" />
       <div class="bottom-pad" />
@@ -138,7 +138,7 @@ export function HomeTileSheet({ at }: { at: number }) {
             );
           })}
         </div>
-        <p class="muted-sm">You have {p.leaf} seeds. Things you buy in the Potting Shed wait in the shed until you lay them.</p>
+        <p class="muted-sm">You have {p.leaf} seeds. Things you buy in the Potting Shed are stored until you place them.</p>
       </>
     );
   }
@@ -151,12 +151,12 @@ export function HomeTileSheet({ at }: { at: number }) {
       <>
         <div class="sheet-head"><h2>{sp.name}</h2><Close /></div>
         <div class="plant-big"><svg viewBox="0 0 60 60" aria-hidden="true"><TileArt item={t.item} /><PlantArt species={t.plant.species} stage={stage} /></svg></div>
-        <p>{GROWTH.names[stage]}. {next ? `${next} more ${next === 1 ? 'week' : 'weeks'} of watering, in any garden, until it's ${GROWTH.names[stage + 1]!.toLowerCase()}.` : 'It stays in bloom.'}</p>
+        <p>{GROWTH.names[stage]}. {next ? `Next stage: ${GROWTH.names[stage + 1]!.toLowerCase()}, after ${next} more ${next === 1 ? 'week' : 'weeks'} in any garden.` : 'Fully grown.'}</p>
         <div class="row-btns">
           <button class="btn" onClick={() => { homeHand.value = { kind: 'move', from: at }; close(); }}><Icon name="move" />Move it</button>
-          <button class="btn" onClick={() => act(pickUpInHome(at), `${sp.name} back in its packet.`)}><Icon name="packet" />Back to its packet</button>
+          <button class="btn" onClick={() => act(pickUpInHome(at), `${sp.name} is back in its packet.`)}><Icon name="packet" />Back to its packet</button>
         </div>
-        <p class="muted-sm">Moved to another bed, it keeps growing. Put back in its packet, it starts again from seed.</p>
+        <p class="muted-sm">Moving it to another bed keeps its growth. Putting it back in its packet starts it over.</p>
       </>
     );
   }
@@ -176,11 +176,11 @@ export function HomeTileSheet({ at }: { at: number }) {
               ))}
             </div>
           </>
-        ) : <p>An empty bed. Finish a garden for a seed packet to plant here.</p>
+        ) : <p>An empty bed. Finish a garden to get a seed packet to plant here.</p>
       ) : <p>{item.text}</p>}
       <div class="row-btns">
         <button class="btn" onClick={() => { homeHand.value = { kind: 'move', from: at }; close(); }}><Icon name="move" />Move it</button>
-        <button class="btn" onClick={() => act(pickUpInHome(at), `${item.name} put in the shed.`)}><Icon name="remove" />Put it in the shed</button>
+        <button class="btn" onClick={() => act(pickUpInHome(at), `${item.name} put away.`)}><Icon name="remove" />Put it away</button>
       </div>
     </>
   );

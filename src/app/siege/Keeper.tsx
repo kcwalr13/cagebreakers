@@ -10,15 +10,37 @@ import type { SiegeState } from '../../core/siege/run';
 import { Icon } from '../Icon';
 import type { IconName } from '../icons';
 import { sheet } from '../nav';
+import { num, pct, rate, secs, targetsWord } from '../../content/siege-text';
+import { EffectList } from './Dock';
 import { Portrait } from './Portrait';
 import { chooseKeeper, learnSkill, playing, siege, siegeBook } from './state';
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
 const knackIcon = (id: string) => `k${id[0]!.toUpperCase()}${id.slice(1)}` as IconName;
 /** "He" or "she", as a sentence starts or in the middle of one. */
 export const They = (k: Keeper) => (k.they === 'he' ? 'He' : 'She');
 const them = (k: Keeper) => (k.they === 'he' ? 'him' : 'her');
 const their = (k: Keeper) => (k.they === 'he' ? 'his' : 'her');
+
+/** What a keeper's ability does right now, with their skills and gifts counted in. */
+export function callText(k: Keeper, t: Traits): string {
+  if (k.id === 'fox') return `Deals ${num(t.callHarm)}× her damage to the ${t.callCount > 1 ? `${t.callCount} strongest pests` : 'strongest pest'} on the map. Hits ground and air.`;
+  if (k.id === 'robin') return `All your defenders get +${pct(t.callHarm)} attack speed for ${secs(t.callFor)}.`;
+  return `Stuns every pest within ${num(t.callRange)} tiles for ${secs(t.callFor)}${t.callHarm ? ` and deals ${num(t.callHarm)}× ${their(k)} damage` : ''}. Hits ground and air.`;
+}
+/** Everything a keeper does besides their main stats, in the same words as a defender's. */
+function traitLines(t: Traits, wings: boolean): { tag: string; text: string }[] {
+  const out: { tag: string; text: string }[] = [], add = (tag: string, text: string) => out.push({ tag, text });
+  if (t.holds && !wings) add(`Blocks ${t.holds}`, `Blocks up to ${t.holds} ${t.holds === 1 ? 'pest' : 'pests'} at a time${t.digs ? ', including moles' : ''}`);
+  if (t.targets === 99) add('Hits all in range', 'Hits every pest in range at once'); else if (t.targets > 1) add(`Hits ${t.targets} targets`, `Hits up to ${t.targets} pests at once`);
+  if (t.splash) add('Splash', `Splash: also hits pests within ${num(t.splash)} tiles of the target`);
+  if (t.roams) add(`Chases ${num(t.roams)} tiles`, `Chases pests up to ${num(t.roams)} tiles from where you send her`);
+  if (t.air === 2) add('2× to air', '2× damage to flying pests');
+  if (t.pierce) add('Ignores armor', 'Ignores armor');
+  const buffs = [t.auraHarm ? `+${pct(t.auraHarm)} damage` : '', t.auraPace ? `+${pct(t.auraPace)} attack speed` : '', t.auraReach ? `+${num(t.auraReach)} range` : ''].filter(Boolean);
+  if (buffs.length) add(`Nearby: ${buffs[0]}`, `Defenders within ${num(t.auraRange)} tiles get ${buffs.join(', ').replace(/, ([^,]*)$/, ' and $1')}`);
+  if (t.auraScratch) add(`Brambles: +${num(t.auraScratch)} damage`, `Brambles within ${num(t.auraRange)} tiles get +${num(t.auraScratch)} damage and ignore armor`);
+  return out;
+}
 
 /** Everyone who could keep this garden. The season's first choice. */
 export function KeeperChoice({ s }: { s: SiegeState }) {
@@ -26,14 +48,14 @@ export function KeeperChoice({ s }: { s: SiegeState }) {
   return (
     <div class="gs-choice" role="dialog" aria-label="Choose your keeper">
       <h2>Choose your keeper</h2>
-      <p>They fight beside your defenders all season.</p>
+      <p>A hero who fights with your defenders for the whole game.</p>
       <div class="gs-keepers">
         {KEEPER_IDS.map((id) => {
           const k = KEEPERS[id], held = siegeBook.value.keepers[id] ?? 0;
           return (
             <button key={id} class={`gs-keeper k-${id}`} aria-label={`${k.name} the ${k.animal}: ${k.role}. ${k.text}`} onClick={() => chooseKeeper(id)}>
               <span class="gs-keeper-art"><Portrait id={id} size={74} /></span>
-              <span class="gs-keeper-text"><b>{k.name} <small>the {k.animal}</small></b><em>{k.role}<small>, leads {FOLK[FOLK_IDS.find((f) => FOLK[f].keeper === id)!].name.replace('The', 'the')}</small></em><span>{k.text}</span>{held ? <span class="gs-keeper-held"><Icon name="medal" class="ico" />{held} {held === 1 ? 'season' : 'seasons'} held</span> : null}</span>
+              <span class="gs-keeper-text"><b>{k.name} <small>the {k.animal}</small></b><em>{k.role}<small> · Team: {FOLK[FOLK_IDS.find((f) => FOLK[f].keeper === id)!].name}</small></em><span>{k.text}</span>{held ? <span class="gs-keeper-held"><Icon name="medal" class="ico" />{held} {held === 1 ? 'win' : 'wins'}</span> : null}</span>
             </button>
           );
         })}
@@ -60,8 +82,8 @@ export function SkillChoice({ s }: { s: SiegeState }) {
   return (
     <div class="gs-choice" role="dialog" aria-label="Choose a skill">
       <span class="gs-choice-hero"><Portrait id={k.kind} size={92} /><i>{n + 2}</i></span>
-      <h2>{me.name} is level {n + 2}</h2>
-      <p>Choose one skill. The other is gone for the season.</p>
+      <h2>{me.name} reached level {n + 2}</h2>
+      <p>Choose one skill. You won't be able to get the other one this game.</p>
       <div class="gs-gifts">{pair.map((x) => <SkillButton key={x.id} x={x} />)}</div>
       <div class="gs-choice-foot"><button class="btn" onClick={() => setLater(n)}>Choose later</button></div>
     </div>
@@ -74,22 +96,35 @@ export function KeeperButton({ s }: { s: SiegeState }) {
   if (!k) return null;
   const me = KEEPERS[k.kind], level = levelOf(k.learned), choice = choiceOf(k);
   return (
-    <button class="gs-small keeper" aria-label={`${me.name}, level ${level}${choice ? ': a skill to choose' : ''}`} onClick={() => (sheet.value = { kind: 'siege-keeper' })}>
+    <button class="gs-small keeper" aria-label={`${me.name}, level ${level}${choice ? ': new skill to choose' : ''}`} onClick={() => (sheet.value = { kind: 'siege-keeper' })}>
       <Portrait id={k.kind} size={38} /><span>Level {level}</span>{choice ? <i class="gs-dot" aria-hidden="true" /> : null}
     </button>
   );
 }
 
-/** A keeper's numbers, in small tags. */
-export function KeeperTags({ t, wings, brief = false }: { t: Traits; wings: boolean; brief?: boolean }) {
-  if (brief) return <span class="gs-tags"><span><b>{round1(t.harm)}</b> harm</span><span><b>{Math.round(t.spirit)}</b> spirit</span>{t.auraHarm ? <span class="t">defenders near +{Math.round(t.auraHarm * 100)}%</span> : t.roams ? <span class="t">roams {round1(t.roams)}</span> : t.holds > 1 ? <span class="t">holds {t.holds}</span> : <span class="t">reaches {round1(t.range)}</span>}</span>;
+/** A keeper's stats in one line for the dock, in the same order as a defender's. */
+export function KeeperTags({ t, wings }: { t: Traits; wings: boolean }) {
   return (
     <span class="gs-tags">
-      <span><b>{round1(t.harm)}</b> harm</span><span><b>{round1(t.range)}</b> reach</span><span>every <b>{round1(t.every)}</b> s</span><span><b>{Math.round(t.spirit)}</b> spirit</span>
-      {t.holds && !wings ? <span class="t">holds {t.holds}</span> : null}{t.targets === 99 ? <span class="t">all in reach</span> : t.targets > 1 ? <span class="t">{t.targets} at once</span> : null}{t.splash ? <span class="t">splash</span> : null}
-      {t.roams ? <span class="t">roams {round1(t.roams)}</span> : null}{t.auraHarm ? <span class="t">defenders near +{Math.round(t.auraHarm * 100)}%</span> : null}{t.auraScratch ? <span class="t">brambles near +{round1(t.auraScratch)}</span> : null}{t.pierce ? <span class="t">through armour</span> : null}
-      {t.air === 2 ? <span class="t">flyers ×2</span> : t.air ? <span class="t">flyers too</span> : <span>not flyers</span>}
+      <span class={`gs-hits${t.air ? ' air' : ''}`}>{targetsWord(t.air > 0)}</span><span><b>{num(t.harm)}</b> damage</span><span><b>{Math.round(t.spirit)}</b> health</span>
+      {traitLines(t, wings).slice(0, 2).map((e) => <span key={e.tag} class="t">{e.tag}</span>)}
     </span>
+  );
+}
+/** A keeper's stats up close, laid out like a defender's. */
+function KeeperStats({ k, t }: { k: Keeper; t: Traits }) {
+  return (
+    <>
+      <dl class="gs-stats five">
+        <div class={t.air ? 'air' : ''}><dt>Hits</dt><dd>{targetsWord(t.air > 0)}</dd></div>
+        <div><dt>Damage</dt><dd>{num(t.harm)}</dd></div>
+        <div><dt>Range</dt><dd>{num(t.range)}</dd></div>
+        <div><dt>Attacks/s</dt><dd>{rate(t.every)}</dd></div>
+        <div><dt>Health</dt><dd>{Math.round(t.spirit)}</dd></div>
+      </dl>
+      <EffectList list={traitLines(t, !!k.wings)} />
+      <p class="gs-call"><b>Ability: {k.call.name}.</b> {callText(k, t)} <span class="muted">{Math.round(t.callRest)}s cooldown.</span></p>
+    </>
   );
 }
 
@@ -119,14 +154,14 @@ export function SiegeKeeper() {
     <>
       <div class="sheet-head"><h2>{me.name} the {me.animal}</h2><button class="icon-btn" onClick={() => (sheet.value = null)} aria-label="Close"><Icon name="close" /></button></div>
       <div class={`gs-piece k-${k.kind}`}><span class="gs-keeper-art big"><Portrait id={k.kind} size={92} /></span>
-        <div class="gs-keeper-now"><b>Level {level}</b><span class="gs-progress wide" role="img" aria-label={`${to} more to learn for level ${level + 1}`}><i style={{ width: `${Math.round(towardNext(k.learned) * 100)}%` }} /></span>
-          <small>{They(me)} learns from every pest stopped, and most from those within {KEEPER.learnRange} tiles of {them(me)}.</small></div></div>
+        <div class="gs-keeper-now"><b>Level {level}</b><span class="gs-progress wide" role="img" aria-label={`${to} XP to level ${level + 1}`}><i style={{ width: `${Math.round(towardNext(k.learned) * 100)}%` }} /></span>
+          <small>{to} XP to level {level + 1}. {They(me)} gets XP when any pest is defeated, and more when it's within {KEEPER.learnRange} tiles.</small></div></div>
       {pair ? <><div class="section-label">Choose a skill</div><div class="gs-gifts in-sheet">{pair.map((x) => <SkillButton key={x.id} x={x} />)}</div></> : null}
-      <KeeperTags t={t} wings={!!me.wings} />
-      <p class="gs-call"><b>{me.call.name}.</b> {me.call.text} Rests {Math.round(t.callRest)} seconds.</p>
-      <p>{me.text} When {their(me)} spirit runs out, {me.they} rests for {KEEPER.rest} seconds. Tap {me.name} in the garden, then a tile, to say where {me.they} stands. While a wave plays, just tap the garden.</p>
-      {k.stopped ? <p class="muted-sm">{k.dealt ?? 0} harm in the last wave, and {k.stopped} {k.stopped === 1 ? 'pest' : 'pests'} stopped this season.</p> : null}
-      <div class="section-label">Skills, one of each pair</div>
+      <KeeperStats k={me} t={t} />
+      <p>{me.text} If {me.they} runs out of health, {me.they} rests for {KEEPER.rest} seconds.</p>
+      <p class="muted-sm">To move {them(me)}, tap {them(me)} and then a tile. During a wave, just tap the garden.</p>
+      {k.stopped ? <p>Last wave: <b>{k.dealt ?? 0}</b> damage. This game: <b>{k.stopped}</b> {k.stopped === 1 ? 'pest' : 'pests'} defeated.</p> : null}
+      <div class="section-label">Skills (one from each pair)</div>
       <SkillTree kind={k.kind} now={k} />
     </>
   );
@@ -136,14 +171,13 @@ export function SiegeKeeper() {
 export function KeeperGuide() {
   return (
     <>
-      <p class="muted-sm">You choose one keeper each season. They go where you send them, and at each new level they learn one skill of two.</p>
+      <p class="muted-sm">You choose one keeper at the start of each game. At each new level, you pick one of two skills for them.</p>
       {KEEPER_IDS.map((id) => {
         const k = KEEPERS[id];
         return (
           <section key={id} class={`gs-guide-keeper k-${id}`}>
             <div class="gs-piece"><span class="gs-keeper-art big"><Portrait id={id} size={84} /></span><div><h3>{k.name} the {k.animal}</h3><p>{k.text}</p></div></div>
-            <KeeperTags t={k.traits} wings={!!k.wings} />
-            <p class="gs-call"><b>{k.call.name}.</b> {k.call.text}</p>
+            <KeeperStats k={k} t={k.traits} />
             <SkillTree kind={id} />
           </section>
         );

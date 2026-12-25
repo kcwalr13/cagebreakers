@@ -37,7 +37,7 @@ export function Board() {
         hover={hover}
         refused={refused.value}
         class={complete.value ? 'complete' : ''}
-        label={`Page ${p.seed}: ${sealed.value.size} of ${p.cages.length} cages sealed`}
+        label={`Garden ${p.seed}: ${sealed.value.size} of ${p.cages.length} plots in bloom`}
       />
     </div>
   );

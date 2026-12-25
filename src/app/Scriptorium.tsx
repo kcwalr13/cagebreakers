@@ -192,7 +192,7 @@ export function StationSheet({ id }: { id: StationId }) {
     return (
       <>
         <div class="sheet-head"><h2><Icon name="overgrown" class="ico inline-ico big" /> Overgrown</h2><button class="icon-btn" aria-label="Close" onClick={() => (sheet.value = null)}><Icon name="close" /></button></div>
-        <p>Something grows behind the brambles here: a hidden garden.</p>
+        <p>This is a hidden garden.</p>
         <p class="warn-text">{clueOf(st)}</p>
       </>
     );
@@ -209,7 +209,7 @@ export function StationSheet({ id }: { id: StationId }) {
     if (now.length <= size) chooseSatchel(now);
   };
   const marks = st.zen
-    ? ['Finish it', 'Every plot in bloom', 'Every plot in bloom, with no Hint']
+    ? ['Finish it', 'Every plot in bloom', 'Every plot in bloom, no Hints']
     : ['Fill the garden', `Score ${st.stars[0]}`, `Score ${st.stars[1]}`];
   const from = st.after.filter((a) => stationById(a)!.region !== st.region);
   return (
@@ -220,7 +220,7 @@ export function StationSheet({ id }: { id: StationId }) {
       {st.brings || forSale.length ? (
         <p class="muted-sm">
           {st.brings ? <>Brings a new request: “{describe(BRINGS_EXAMPLE[st.brings as keyof typeof BRINGS_EXAMPLE] as never, pageOf('ANYPGE'))}”. </> : null}
-          {forSale.length ? <>Filling it puts {forSale.map((i) => (i.kind === 'tool' ? i.name : `the ${i.name}`)).join(' and ')} on sale.</> : null}
+          {forSale.length ? <>Finishing it unlocks {forSale.map((i) => (i.kind === 'tool' ? i.name : `the ${i.name}`)).join(' and ')} in the Potting Shed.</> : null}
         </p>
       ) : null}
       <ul class="star-marks">
@@ -229,7 +229,7 @@ export function StationSheet({ id }: { id: StationId }) {
       {p.best[st.id] ? <p class="muted-sm">Your best here: {p.best[st.id]} points.</p> : null}
       {open ? (
         <>
-          {st.zen ? <p class="muted-sm">A Zen garden carries only Hint.</p> : (
+          {st.zen ? <p class="muted-sm">You can only bring Hint to a Zen garden.</p> : (
             <>
               <div class="section-label">Your tool belt: {p.satchel.length} of {size} tools</div>
               <div class="satchel" role="group" aria-label="Tools to carry">
@@ -241,20 +241,20 @@ export function StationSheet({ id }: { id: StationId }) {
               </div>
             </>
           )}
-          {live ? <p class="warn-text">Starting here abandons the garden you're growing, in week {live.round}.</p> : null}
+          {live ? <p class="warn-text">This will end the garden you're playing now (week {live.round}).</p> : null}
           <div class="row-btns">
             <button class="btn primary wide" onClick={() => { startStation(st.id); sheet.value = null; screen.value = 'run'; }}>Begin</button>
           </div>
         </>
       ) : (
         <>
-          {from.length ? <p class="muted-sm">Reached from {from.map((a) => stationById(a)!.name).join(' or ')}.</p> : null}
+          {from.length ? <p class="muted-sm">Opens after {from.map((a) => stationById(a)!.name).join(' or ')}.</p> : null}
           <div class="row-btns">
             <button class="btn primary wide" disabled={!!why} onClick={() => { const r = openPath(st.id); if (r) setNote(r); else play('buy'); }}>
               <Icon name="path" />Open the path for <Icon name="leaf" class="ico leaf" />{st.price}
             </button>
           </div>
-          {why || note ? <p class="warn-text">{note ?? why}.</p> : <p class="muted-sm">Paths stay open for good.</p>}
+          {why || note ? <p class="warn-text">{note ?? why}.</p> : <p class="muted-sm">Paths stay open once you buy them.</p>}
         </>
       )}
     </>
@@ -315,14 +315,14 @@ function HomeItemRow({ item }: { item: HomeItem }) {
 
 export function ShopScreen() {
   const sections: [Item['kind'], string, string][] = [
-    ['tool', 'Tools', 'Carry them into a garden on your tool belt; each costs coins when you use it.'],
-    ['upgrade', 'Upgrades', 'They stay with you for every garden on the map.'],
-    ['style', 'Looks', 'New looks for the whole garden.'],
+    ['tool', 'Tools', 'Bring these into a garden. Using one costs coins.'],
+    ['upgrade', 'Upgrades', 'Permanent. They work in every garden on the map.'],
+    ['style', 'Looks', 'Change how the game looks.'],
   ];
   const kinds: [HomeItem['kind'], string][] = [['bed', 'Beds'], ['path', 'Paths'], ['ornament', 'Ornaments']];
   return (
     <div class="column shop-screen">
-      <Header title="The Potting Shed" sub="Seeds buy things that stay with you" />
+      <Header title="The Potting Shed" sub="Spend seeds on permanent upgrades" />
       <div class="scroll">
         {sections.map(([kind, title, note]) => (
           <section key={kind}>
@@ -333,7 +333,7 @@ export function ShopScreen() {
         ))}
         <section>
           <div class="section-label">For your home garden</div>
-          <p class="muted-sm">Beds for the seed packets your gardens leave, paths and ornaments. They wait in the shed until you lay them in your home garden.</p>
+          <p class="muted-sm">Beds, paths and decorations. Place them from your home garden.</p>
           {kinds.map(([kind]) => HOME_ITEMS.filter((i) => i.kind === kind).map((i) => <HomeItemRow key={i.id} item={i} />))}
         </section>
       </div>
@@ -366,9 +366,9 @@ export function LibraryScreen() {
   const books = profile.value.library;
   return (
     <div class="column library-screen">
-      <Header title="The Herbarium" sub={`${books.length} ${books.length === 1 ? 'garden' : 'gardens'} pressed`} />
+      <Header title="The Herbarium" sub={`${books.length} ${books.length === 1 ? 'garden' : 'gardens'} finished`} />
       <div class="scroll">
-        {!books.length ? <p class="muted-sm center">Finish a garden and it's pressed here.</p> : null}
+        {!books.length ? <p class="muted-sm center">Gardens you finish are saved here.</p> : null}
         <div class="shelf">
           {books.map((e) => {
             const { page, pieces, sealed } = boardOf(e);

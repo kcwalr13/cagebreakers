@@ -51,9 +51,9 @@ describe('the field', () => {
     const walk = walkNow(s);
     expect(walk).toContain(cellAt(5, W - 1));
     expect(walk.length).toBeGreaterThan(H + 4);
-    expect(plantBlocker(s, cellAt(5, W - 1))).toMatch(/close the way/);
-    expect(plantBlocker(s, ENTRY)).toMatch(/gap/);
-    expect(plantBlocker(s, EXIT)).toMatch(/bed/);
+    expect(plantBlocker(s, cellAt(5, W - 1))).toMatch(/block the path/);
+    expect(plantBlocker(s, ENTRY)).toMatch(/enter here/);
+    expect(plantBlocker(s, EXIT)).toMatch(/exit/);
   });
 });
 
@@ -412,7 +412,7 @@ describe('the tech tree', () => {
     expect(actSiege({ ...s, coins: 3 }, { type: 'plant', cell: cellAt(6, 2), into: 'frog' }).ok).toBe(false);
     // Not yet at its best: no hybrid.
     expect(growthsOf(s, s.placed[0]!)).toEqual([]);
-    expect(actSiege(s, { type: 'grow', id: 1, into: 'toad' }).reason).toMatch(/best first/);
+    expect(actSiege(s, { type: 'grow', id: 1, into: 'toad' }).reason).toMatch(/level 3 first/);
     s = act(act(s, { type: 'upgrade', id: 1 }), { type: 'upgrade', id: 1 });
     expect(growthsOf(s, s.placed[0]!).map((g) => [g.into, g.open])).toEqual([[ELDERS.water, true], ['toad', false], ['dragonfly', false], ['salamander', false]]);
     expect(growthsOf(s, { kind: 'bramble', level: 0 }).map((g) => g.into)).toEqual(['frog', 'hedgehog', 'thrush', 'marigold', 'hive']);
@@ -449,9 +449,9 @@ describe('great defenders', () => {
     expect(growthsOf(s, s.placed[0]!).map((g) => [g.into, g.open])).toEqual([['heron', false], ['adder', false]]);
     expect(growthsOf(s, { kind: 'toad', level: 1 })).toEqual([]);
     expect(growthsOf(s, { kind: 'bullfrog', level: 2 })).toEqual([]);
-    expect(actSiege(s, { type: 'grow', id: 1, into: 'heron' }).reason).toMatch(/unlock air/i);
+    expect(actSiege(s, { type: 'grow', id: 1, into: 'heron' }).reason).toMatch(/unlock wind/i);
     s = act({ ...s, elements: ['water', 'earth', 'air'] }, { type: 'grow', id: 1, into: 'heron' });
-    expect(actSiege(s, { type: 'grow', id: 2, into: 'heron' }).reason).toMatch(/only one heron/);
+    expect(actSiege(s, { type: 'grow', id: 2, into: 'heron' }).reason).toMatch(/only have one Heron/);
     expect(growthsOf(s, s.placed[1]!)[0]).toMatchObject({ into: 'heron', open: false, taken: true });
   });
 
@@ -678,15 +678,15 @@ describe('the gardens', () => {
     let s = { ...newSiege('HEXESS', 'HEXESS', 'meadow'), coins: 999 };
     for (let k = 0; k < hex.w - 1; k++) s = act(s, { type: 'plant', cell: hex.cellAt(6, k) });
     expect(walksNow(s)[0]).toContain(hex.cellAt(6, hex.w - 1));
-    expect(plantBlocker(s, hex.cellAt(6, hex.w - 1))).toMatch(/close the way/);
+    expect(plantBlocker(s, hex.cellAt(6, hex.w - 1))).toMatch(/block the path/);
   });
 
   it('refuse planting on rock, pond, mud and rabbit holes', () => {
     const at = (map: string, ch: string) => { const m = MAPS.find((x) => x.id === map)!; return m.rows.join('').indexOf(ch); };
     const s = (map: string) => ({ ...newSiege('TERRAN', 'TERRAN', map), coins: 99 });
-    expect(plantBlocker(s('rockery'), at('rockery', '#'))).toMatch(/^Rock/);
+    expect(plantBlocker(s('rockery'), at('rockery', '#'))).toMatch(/plant on rock/);
     expect(plantBlocker(s('water'), at('water', '~'))).toMatch(/pond/);
-    expect(plantBlocker(s('water'), at('water', ','))).toMatch(/^Mud/);
+    expect(plantBlocker(s('water'), at('water', ','))).toMatch(/plant in mud/);
     expect(plantBlocker(s('warren'), at('warren', '1'))).toMatch(/rabbit hole/);
     expect(plantBlocker(s('rockery'), at('rockery', '+'))).toBe(null);
   });
@@ -744,7 +744,7 @@ describe('the gardens', () => {
     s = { ...s, coins: 99 };
     const left = f.colOf(f.entries[0]!);
     for (const c of [f.cellAt(0, left - 1), f.cellAt(0, left + 1), f.cellAt(1, left - 1), f.cellAt(1, left + 1)]) s = act(s, { type: 'plant', cell: c });
-    expect(plantBlocker(s, f.cellAt(1, left))).toMatch(/close a way/);
+    expect(plantBlocker(s, f.cellAt(1, left))).toMatch(/block one of the paths/);
   });
 
   it('reads older saves: before gardens as the Kitchen Garden, before levels as a Gardener', () => {
@@ -792,7 +792,7 @@ describe('the economy', () => {
       expect(before - s.coins).toBe(SHED.compost.costs[rank]);
     }
     expect(improvePrice(s, 'compost')).toBe(null);
-    expect(actSiege(s, { type: 'improve', item: 'compost' }).reason).toMatch(/as good as it gets/);
+    expect(actSiege(s, { type: 'improve', item: 'compost' }).reason).toMatch(/max level/);
     expect(interestOn({ ...s, coins: 100 })).toBe(Math.min(SHED_EFFECT.interestCap[3]!, Math.floor(100 * SHED_EFFECT.interest[3]!)));
     // Thorns and the watering can reach into the wave; the cold frame into prices.
     s = act(act(s, { type: 'improve', item: 'thorns' }), { type: 'improve', item: 'can' });

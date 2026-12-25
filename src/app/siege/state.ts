@@ -205,7 +205,7 @@ export function tapField(cell: number) {
     const id = moving.value;
     moving.value = null;
     if (here?.kind === 'bramble') { if (doSiege({ type: 'move', id, cell }, cell)) { popped.push({ id, cell, gold: false }); selected.value = id; play('place'); buzz(8); } }
-    else if (here?.id !== id) saySiege('Birds fly to a bramble.', true);
+    else if (here?.id !== id) saySiege('Birds can only move to a bramble.', true);
     return;
   }
   if (s.keeper?.post === cell) { leading.value = true; selected.value = null; siegeMessage.value = null; play('pick'); buzz(5); return; }
@@ -286,7 +286,7 @@ export function putOnGraft(id: string) {
 /** Learns one of the two skills on offer. */
 export function learnSkill(skill: string) {
   const k = siege.value?.keeper;
-  if (k && doSiege({ type: 'learn', skill }, -1, false)) { play('gift'); buzz([10, 30, 10]); history.value = []; saySiege(`${KEEPERS[k.kind].name} has learned ${knackOf(k.kind, skill)!.name}.`); }
+  if (k && doSiege({ type: 'learn', skill }, -1, false)) { play('gift'); buzz([10, 30, 10]); history.value = []; saySiege(`${KEEPERS[k.kind].name} learned ${knackOf(k.kind, skill)!.name}.`); }
 }
 
 const held = () => siege.value?.placed.find((p) => p.id === selected.value) ?? null;
@@ -313,11 +313,11 @@ export function unlockElement(e: Element) {
   if (!doSiege({ type: 'unlock', element: e })) return;
   play('gift'); buzz([10, 30, 10]);
   const kind = BRANCHES[e].defender;
-  if (siege.value!.placed.some((p) => p.kind === 'bramble')) saySiege(`${BRANCHES[e].name} unlocked. Tap a bramble beside the path to grow a ${DEFENDERS[kind].name.toLowerCase()}.`, false, 4200);
+  if (siege.value!.placed.some((p) => p.kind === 'bramble')) saySiege(`${BRANCHES[e].name} unlocked. Tap a bramble next to the path to add a ${DEFENDERS[kind].name.toLowerCase()}.`, false, 4200);
   brush.value = 'bramble';
 }
 export function pickGift(gift: GiftId) {
-  if (doSiege({ type: 'gift', gift }, -1, false)) { play('gift'); buzz([10, 30, 10]); history.value = []; saySiege(`${GIFTS[gift].name} is yours for the season.`); }
+  if (doSiege({ type: 'gift', gift }, -1, false)) { play('gift'); buzz([10, 30, 10]); history.value = []; saySiege(`You got ${GIFTS[gift].name}.`); }
 }
 export function swapGifts() { if (doSiege({ type: 'swap' }, -1, false)) { play('pick'); history.value = []; } }
 
@@ -330,14 +330,14 @@ export const newPests = computed(() => {
 
 const describe = (s: SiegeState, wave: number) => {
   const boss = wave % 10 === 0;
-  return { title: boss ? 'A boss comes' : `Wave ${wave}`, tone: boss ? 'boss' as const : 'wave' as const };
+  return { title: boss ? 'Boss wave' : `Wave ${wave}`, tone: boss ? 'boss' as const : 'wave' as const };
 };
 
 /** Lets the next wave come: it plays out on the field, stepped by `advance`. */
 export function beginWave() {
   const s = siege.value;
   if (!s || s.phase !== 'build' || playing.value) return;
-  if (s.offer) { saySiege('Pick a gift first.', true); return; }
+  if (s.offer) { saySiege('Choose a gift first.', true); return; }
   batch(() => {
     selected.value = null; leading.value = false; moving.value = null; sent.value = null; lastWaves.value = []; paused.value = false; siegeMessage.value = null; history.value = []; ghost.value = null; arming.value = null; previewing.value = null; carry = 0;
     playing.value = { sim: startWave(s), before: s, id: ++messageId, events: [], prev: new Map(), ahead: 0 };
@@ -345,8 +345,8 @@ export function beginWave() {
     if (!coachSeen.value.includes('siege-steps')) dismissTip('siege-steps');
   });
   const d = describe(s, s.wave);
-  if (s.keeper && s.wave - (s.records[0]?.wave ?? s.wave) < 2) saySiege(`Tap the garden to send ${KEEPERS[s.keeper.kind].name} there.`, false, 5200);
-  announce(d.title, s.wave > SEASON_WAVES ? 'Playing on' : s.wave === SEASON_WAVES ? 'The last of the season' : isNight(s, s.wave) ? 'Night falls' : '', d.tone);
+  if (s.keeper && s.wave - (s.records[0]?.wave ?? s.wave) < 2) saySiege(`Tap the garden to move ${KEEPERS[s.keeper.kind].name} there.`, false, 5200);
+  announce(d.title, s.wave > SEASON_WAVES ? 'Endless' : s.wave === SEASON_WAVES ? 'Final wave' : isNight(s, s.wave) ? 'Night wave' : '', d.tone);
   refreshLive();
   play(d.tone === 'boss' ? 'boss' : 'horn');
 }
@@ -434,7 +434,7 @@ export function arm(power: PowerId) {
   if (!p || !powerReady(p.sim, power)) return;
   arming.value = arming.value === power ? null : power;
   aimedAt.value = null;
-  if (arming.value) saySiege(`Tap the garden: ${POWERS[power].text.split(':')[1]?.trim() ?? POWERS[power].text}`, false, 3600);
+  if (arming.value) saySiege(`Tap where to use it. ${POWERS[power].text}`, false, 3600);
 }
 
 /** Calls the next wave in while this one is still in the garden. */
@@ -446,7 +446,7 @@ export function callNext() {
   p.events.push(...p.sim.events);
   const wave = p.sim.waves[p.sim.waves.length - 1]!.wave, d = describe(p.before, wave);
   siegeBook.value = meet(siegeBook.value, waveOf(p.before, wave).map((g) => g.kind));
-  announce(d.title, 'Called in early', d.tone);
+  announce(d.title, 'Started early', d.tone);
   play('horn'); buzz(12);
   refreshLive();
 }
@@ -474,7 +474,7 @@ function endWave() {
   if (state.phase === 'lost') play('lose');
   else if (state.phase === 'won') { play('win'); buzz([20, 40, 20, 40, 60]); }
   else {
-    if (!eaten) announce('Held', 'Every seedling safe', 'held', 1300);
+    if (!eaten) announce('Wave cleared', 'No seedlings lost', 'held', 1300);
     play(eaten ? 'refuse' : 'seal');
   }
 }
@@ -488,7 +488,7 @@ export function playOn() {
 export const siegeNote = computed(() => {
   const s = siege.value;
   if (s && s.phase === 'build') return `${mapById(s.map).name}: wave ${s.wave} of ${SEASON_WAVES}, ${s.seedlings} seedlings, ${s.coins} coins.`;
-  return siegeBest.value ? `Best season ${siegeBest.value}.` : '';
+  return siegeBest.value ? `Best score: ${siegeBest.value}.` : '';
 });
 
 // Automated tests drive the season through these hooks.

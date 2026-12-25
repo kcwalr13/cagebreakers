@@ -56,7 +56,7 @@ test('the Botanic Garden: shade, runners, bean poles, elbow room and tidy plots,
     return r.dispatch({ type: 'place', id: t.id, cell }) ? 'placed' : 'refused'; }`);
   if (odd !== 'none') {
     expect(odd).toBe('refused');
-    await expect(p.locator('.status.warn')).toContainText('Shady squares take even numbers');
+    await expect(p.locator('.status.warn')).toContainText('Hatched squares only take even numbers');
   }
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('botanic-03-shade.png') });

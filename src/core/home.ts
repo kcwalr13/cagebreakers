@@ -67,7 +67,7 @@ const no = (home: Home, reason: string): HomeResult => ({ home, ok: false, reaso
 /** Why a thing can't be bought, given the seeds you have; null when it can. */
 export function cantBuyHome(h: Home, id: HomeItemId, leaf: number): string | null {
   const item = homeItem(id);
-  if (ownedCount(h, id) >= item.max) return item.max === 1 ? 'Already yours' : `You have all ${item.max}`;
+  if (ownedCount(h, id) >= item.max) return item.max === 1 ? 'You already own this' : `You have all ${item.max}`;
   if (leaf < item.price) return `Costs ${item.price} seeds`;
   return null;
 }
@@ -79,7 +79,7 @@ export function stockItem(h: Home, id: HomeItemId): Home {
 
 /** Lays a thing from the shed on an empty square. */
 export function layItem(h: Home, at: number, id: HomeItemId): HomeResult {
-  if (at < 0 || at >= h.tiles.length) return no(h, 'Off the garden');
+  if (at < 0 || at >= h.tiles.length) return no(h, 'That\'s outside the garden');
   if (h.tiles[at]) return no(h, 'Something is there already');
   if (!h.stock[id]) return no(h, `You have no ${homeItem(id).name.toLowerCase()} in the shed`);
   const tiles = h.tiles.slice();
@@ -108,7 +108,7 @@ export function plantIn(h: Home, at: number, species: PlantId, weeks: number): H
 export function moveTile(h: Home, from: number, to: number): HomeResult {
   const a = h.tiles[from], b = h.tiles[to];
   if (!a || from === to) return no(h, 'Nothing to move');
-  if (to < 0 || to >= h.tiles.length) return no(h, 'Off the garden');
+  if (to < 0 || to >= h.tiles.length) return no(h, 'That\'s outside the garden');
   const tiles = h.tiles.slice();
   if (!b) { tiles[to] = a; tiles[from] = null; return { home: { ...h, tiles }, ok: true }; }
   if (a.plant && homeItem(b.item).kind === 'bed' && !b.plant) {

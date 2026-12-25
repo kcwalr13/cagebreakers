@@ -51,19 +51,19 @@ function CageSheet({ cageId }: { cageId: number }) {
         <Close />
       </div>
       {isSealed ? (
-        <p><strong>In bloom.</strong> {inRun ? `It pays ${RUN.sealGold} coin each week you water it in bloom.` : 'Its numbers make the target.'}</p>
+        <p><strong>In bloom.</strong> {inRun ? `It pays ${RUN.sealGold} coin each week it's in bloom.` : 'Its numbers make the target.'}</p>
       ) : sets.length ? (
         <>
           <p class="muted">{p.hidden
-            ? `This plot's sign is hidden: any of +, −, × and ÷ can make ${cage.target}. Numbers that still fit, given the squares around it:`
-            : 'Numbers that still fit, given the rows and columns around this plot:'}</p>
+            ? `This plot's sign is hidden, so you can use +, −, × or ÷ to make ${cage.target}. These numbers would still fit:`
+            : 'These numbers would still fit:'}</p>
           <div class="combos">
             {sets.map((s) => <span class="combo" key={s.join()}>{p.hidden ? s.join(' · ') : join(cage.op, orderFor(cage.op, s))}</span>)}
           </div>
-          {inRun ? <p class="muted">In bloom, it pays {RUN.sealGold} coin each week you water it.</p> : null}
+          {inRun ? <p class="muted">Once it's in bloom, it pays {RUN.sealGold} coin each week.</p> : null}
         </>
       ) : (
-        <p>Nothing fits here with the numbers around it. Move one of them.</p>
+        <p>Nothing fits here right now. Try moving one of the numbers nearby.</p>
       )}
     </>
   );
@@ -73,10 +73,10 @@ function ConfirmNewRun() {
   const s = runState.slot.value === 'main' ? runState.run.value : runState.loadSlot('main');
   return (
     <>
-      <div class="sheet-head"><h2>Abandon this garden?</h2><Close /></div>
-      <p>Your garden in week {s?.round ?? 1}, with {s?.gold ?? 0} {s?.gold === 1 ? 'coin' : 'coins'}, will be abandoned. It saves no seeds.</p>
+      <div class="sheet-head"><h2>Quit this garden?</h2><Close /></div>
+      <p>You're in week {s?.round ?? 1} with {s?.gold ?? 0} {s?.gold === 1 ? 'coin' : 'coins'}. If you quit now, you won't get any seeds.</p>
       <div class="row-btns">
-        <button class="btn primary" onClick={() => { runState.openSlot('main'); runState.abandonRun(); sheet.value = null; screen.value = 'map'; }}>Abandon it</button>
+        <button class="btn primary" onClick={() => { runState.openSlot('main'); runState.abandonRun(); sheet.value = null; screen.value = 'map'; }}>Quit</button>
         <button class="btn" onClick={() => (sheet.value = null)}>Keep playing</button>
       </div>
     </>
@@ -114,12 +114,12 @@ function MenuSheet() {
       {s === 'toy' ? (
         <>
           <div class="section-label">This garden</div>
-          <p>Code <strong class="code">{toy.page.value.seed}</strong>. Type it on another phone to grow the same garden.</p>
+          <p>Code <strong class="code">{toy.page.value.seed}</strong>. Enter it on another phone to play the same garden.</p>
           <div class="row-btns">
             <button class="btn" onClick={() => { toy.clearPage(); sheet.value = null; }} disabled={!toy.placedCount.value}><Icon name="remove" />Clear this garden</button>
             <button class="btn" onClick={() => toy.newPage()}><Icon name="newPage" />New garden</button>
           </div>
-          <div class="section-label">Grow a garden by code</div>
+          <div class="section-label">Play a garden by code</div>
           <div class="row-btns">
             <input
               class="code-input" value={code} maxLength={12} autocapitalize="characters" autocomplete="off" spellcheck={false}
@@ -136,10 +136,10 @@ function MenuSheet() {
       {s === 'run' && runState.run.value ? (
         <>
           <div class="section-label">This garden</div>
-          <p>{runState.run.value.setup.station ? `${stationById(runState.run.value.setup.station)?.name}. ` : runState.run.value.daily ? `The ${runState.dailyParts(runState.run.value.daily).size}×${runState.dailyParts(runState.run.value.daily).size} Daily Garden. ` : runState.run.value.weekly ? 'This week\'s Weekly Garden. ' : ''}Code <strong class="code">{runState.run.value.seed}</strong>. Your garden is saved after every move, so you can close the game anytime.</p>
+          <p>{runState.run.value.setup.station ? `${stationById(runState.run.value.setup.station)?.name}. ` : runState.run.value.daily ? `The ${runState.dailyParts(runState.run.value.daily).size}×${runState.dailyParts(runState.run.value.daily).size} Daily Garden. ` : runState.run.value.weekly ? 'This week\'s Weekly Garden. ' : ''}Code <strong class="code">{runState.run.value.seed}</strong>. Your game saves after every move.</p>
           {runState.slot.value === 'main' ? (
             <div class="row-btns">
-              <button class="btn" onClick={() => (sheet.value = { kind: 'confirm-new-run' })}>Abandon and start over</button>
+              <button class="btn" onClick={() => (sheet.value = { kind: 'confirm-new-run' })}>Quit this garden</button>
             </div>
           ) : null}
         </>
@@ -193,13 +193,54 @@ function MenuSheet() {
         <button class="btn" onClick={() => (sheet.value = { kind: 'transfer' })}>Move to another phone</button>
       </div>
 
+      {s === 'siege' || s === 'siegemaps' || s === 'dewfall' || s === 'dewbook' ? null : <>
       <div class="section-label">How to play</div>
-      <p>Your garden is a square bed: 6×6 on most of the map, 5×5 up to 8×8 in some gardens, with numbers from 1 up to its size. No number may repeat in a row or column. Each outlined plot shows a target; when its numbers make that target, it blooms.</p>
-      <p>A garden grows over {RUN.rounds} weeks (some gardens on the map differ). Each week deals you a few more numbers and posts three requests. Anything in the garden can move: double-tap a number to pick it up, or use Pick up all to start over. A request never makes you move a number that's in its right square, so once you've worked one out, it can stay. Requests only ever ask for more, like a total to reach, a plot to bloom or a number to plant, never for a square left empty, and planting numbers where they truly go almost always meets the required one. To water the week, plant all your numbers, or all but one; planting every one pays a bonus coin, and a number you keep is dealt again later. While you hold a number, bright squares can take it and shaded ones can't.</p>
-      <p>All three requests can always be met at once, with every number planted and every right number left where it is. If a request seems to need a number moved, that number is in the wrong square. Miss the required one and a drop of water dries up; lose all {RUN.startInk} and the garden dries out. The other two pay coins, and so does every blooming plot when you water. Coins buy the tools you carry. The numbers dealt over a season are exactly the ones the garden needs, so in harvest week the last of them go in and the garden is full. Your score is the coins you kept, plus {RUN.inkBonus} for each drop of water left.</p>
-      <p>Some gardens twist the puzzle. Fences: a &lt; or &gt; between two squares opens towards the bigger number. Lost labels: plots show only their target, and any of +, −, × and ÷ can make it. Crossed paths: no number repeats on either long diagonal. In the Botanic Garden, shady squares take only even numbers; a strawberry runner joins two numbers one apart; numbers climb each bean pole from root to tip; elbow room keeps a number from touching the same number, even at a corner; and in tidy plots no number repeats inside a plot. A Zen garden has no requests and no water: every number comes at once, and it's just the puzzle.</p>
-      <p>Between gardens, the Potting Shed keeps what lasts. A finished garden saves seeds: 1 for every 10 points and 5 for each new star. The map has five regions; stars open each one, and finishing a garden lets you buy the paths beyond it with seeds. A few gardens are hidden until you find them. Spend seeds on tools to carry, upgrades, new looks, and your home garden.</p>
-      <p>Every garden you finish leaves a seed packet for your home garden, and plants there grow with every week you water. The Daily Gardens pay bonus seeds, more with a streak (one missed day a week is forgiven), the Weekly Garden brings a new twist every Monday, and the journal holds goals worth seeds.</p>
+      <div class="gs-how">
+        <h3>Goal</h3>
+        <p>Fill the garden with numbers. In a 6×6 garden you use 1 to 6, and a number can't repeat in any row or column.</p>
+        <h3>Plots</h3>
+        <p>Each outlined plot shows a target and a sign. A plot marked 12× needs numbers that multiply to 12. When it's full and correct, it blooms.</p>
+        <h3>Weeks</h3>
+        <ul>
+          <li>Most gardens take {RUN.rounds} weeks. Each week you get a few more numbers to plant.</li>
+          <li>Plant all of them, or keep one for later, then tap <b>Water it</b> to end the week.</li>
+          <li>You can move anything you've planted. Double-tap a number to pick it up.</li>
+          <li>In the last week you get every number that's left and fill the whole garden.</li>
+        </ul>
+        <h3>Requests</h3>
+        <ul>
+          <li>Each week has three requests, like making a plot bloom or reaching a total in a row.</li>
+          <li>One is required. If you miss it, you lose a drop of water. Lose all {RUN.startInk} and the game is over.</li>
+          <li>The other two are optional and pay coins.</li>
+          <li>It's always possible to meet all three, and you never have to move a number that's already in its correct square.</li>
+        </ul>
+        <h3>Coins and score</h3>
+        <ul>
+          <li>You earn coins from bonus requests, plots in bloom, and planting every number.</li>
+          <li>Coins pay for tools, like Hint.</li>
+          <li>Your score is the coins you have at the end, plus {RUN.inkBonus} for each drop of water left.</li>
+        </ul>
+        <h3>Twists</h3>
+        <p>Some gardens add a rule. You'll see a tip the first time each one comes up.</p>
+        <ul>
+          <li><b>Fences:</b> a &lt; or &gt; shows which number is bigger.</li>
+          <li><b>Lost labels:</b> plots don't show their sign. It could be +, −, × or ÷.</li>
+          <li><b>Crossed paths:</b> numbers can't repeat on either diagonal.</li>
+          <li><b>Shade:</b> hatched squares only take even numbers.</li>
+          <li><b>Runners:</b> a strawberry joins two numbers that are one apart.</li>
+          <li><b>Bean poles:</b> numbers get bigger from the round end to the leafy end.</li>
+          <li><b>Elbow room:</b> a number can't touch the same number, even at a corner.</li>
+          <li><b>Tidy plots:</b> numbers can't repeat inside a plot.</li>
+          <li><b>Zen gardens:</b> just the puzzle, with every number at once and no requests.</li>
+        </ul>
+        <h3>Seeds</h3>
+        <ul>
+          <li>Finishing a garden earns 1 seed for every 10 points, and 5 for each new star.</li>
+          <li>Spend seeds on new paths on the map, tools, upgrades, looks, and your home garden.</li>
+          <li>Daily Gardens, the Weekly Garden and journal goals pay extra seeds.</li>
+        </ul>
+      </div>
+      </>}
 
       <p class="credits">
         Icons by Lorc, Delapouite and contributors at <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a>, CC BY 3.0.
@@ -227,13 +268,13 @@ function TransferSheet() {
   return (
     <>
       <div class="sheet-head"><h2>Move to another phone</h2><Close /></div>
-      <p class="muted-sm">A save code carries your garden, today's Daily Garden, your seeds, your best scores and your settings. No account, no connection needed.</p>
+      <p class="muted-sm">A save code includes all your progress and settings. You don't need an account or a connection.</p>
       <div class="section-label">From this phone</div>
       <div class="row-btns"><button class="btn" onClick={() => void copy()}>Copy my save code</button></div>
       {mine ? <textarea class="code-box" readOnly value={mine} aria-label="Your save code" onFocus={(e) => (e.currentTarget as HTMLTextAreaElement).select()} /> : null}
       <div class="section-label">Onto this phone</div>
       <textarea class="code-box" placeholder="Paste a save code here" value={code} aria-label="Save code to load" onInput={(e) => { setCode((e.target as HTMLTextAreaElement).value); setNote(null); }} />
-      <div class="row-btns"><button class="btn primary" disabled={!code.trim()} onClick={() => void load()}>Load it, replacing this phone's progress</button></div>
+      <div class="row-btns"><button class="btn primary" disabled={!code.trim()} onClick={() => void load()}>Load it (replaces this phone's progress)</button></div>
       {note ? <p class={note.warn ? 'warn-text' : 'muted-sm'} role="status">{note.text}</p> : null}
     </>
   );

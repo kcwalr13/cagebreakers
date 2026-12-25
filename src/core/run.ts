@@ -380,15 +380,15 @@ function conflictLine(page: Page, values: readonly number[], cell: number, n: nu
       switch (b.why) {
         case 'row': return `There's already a ${n} in row ${g.rowOf(cell) + 1}`;
         case 'col': return `There's already a ${n} in column ${g.colOf(cell) + 1}`;
-        case 'diagonal': return `There's already a ${n} on that long diagonal`;
-        case 'corner': return `A ${n} touches it at a corner`;
+        case 'diagonal': return `There's already a ${n} on that diagonal`;
+        case 'corner': return `There's already a ${n} touching a corner of that square`;
         case 'plot': return `There's already a ${n} in that plot`;
       }
       break;
-    case 'fence': return b.greater ? `The fence says more than the ${values[b.other]} beside it` : `The fence says less than the ${values[b.other]} beside it`;
-    case 'pole': return b.greater ? `The bean pole climbs: it must be more than the ${values[b.other]} below it` : `The bean pole climbs: it must be less than the ${values[b.other]} above it`;
-    case 'runner': return `The runner joins it to the ${values[b.other]}: it must be one more or one less`;
-    case 'shade': return 'Shady squares take even numbers';
+    case 'fence': return b.greater ? `The fence means it has to be bigger than ${values[b.other]}` : `The fence means it has to be smaller than ${values[b.other]}`;
+    case 'pole': return b.greater ? `On this bean pole, it has to be bigger than ${values[b.other]}` : `On this bean pole, it has to be smaller than ${values[b.other]}`;
+    case 'runner': return `The runner means it has to be one more or one less than ${values[b.other]}`;
+    case 'shade': return 'Hatched squares only take even numbers';
   }
   return `A ${n} can't go there`;
 }
@@ -399,8 +399,8 @@ export const TOOL_NAMES: Record<ToolId, string> = {
 };
 
 function spend(s: RunState, tool: ToolId): string | null {
-  if (!s.setup.tools.includes(tool)) return `You aren't carrying ${TOOL_NAMES[tool]}`;
-  if (s.gold < TOOLS[tool]) return `Not enough gold: it costs ${TOOLS[tool]}`;
+  if (!s.setup.tools.includes(tool)) return `You didn't bring ${TOOL_NAMES[tool]}`;
+  if (s.gold < TOOLS[tool]) return `Not enough coins: that costs ${TOOLS[tool]}`;
   s.gold -= TOOLS[tool];
   return null;
 }
@@ -415,8 +415,8 @@ export function act(prev: RunState, a: RunAction): ActResult {
       if (!t) return refuse(prev, 'No such number');
       if (a.cell === t.cell) return { state: prev, ok: true };
       if (a.cell < 0) { t.cell = -1; return { state: s, ok: true }; }
-      if (a.cell >= page.stones.length) return refuse(prev, 'Off the garden');
-      if (page.stones[a.cell]) return refuse(prev, 'A stone sits there');
+      if (a.cell >= page.stones.length) return refuse(prev, 'That\'s outside the garden');
+      if (page.stones[a.cell]) return refuse(prev, 'There\'s a stone there');
       const values = valuesOf(prev);
       const from = t.cell;
       if (from >= 0) values[from] = 0;
@@ -432,7 +432,7 @@ export function act(prev: RunState, a: RunAction): ActResult {
     case 'lens': {
       if (a.cell < 0 || a.cell >= page.stones.length || page.stones[a.cell]) return refuse(prev, 'Choose an empty square');
       if (tokenAt(s, a.cell)) return refuse(prev, 'Choose an empty square');
-      if (s.revealed.includes(a.cell)) return refuse(prev, 'Hint has already shown that square');
+      if (s.revealed.includes(a.cell)) return refuse(prev, 'You\'ve already used a Hint on that square');
       const why = spend(s, 'lens');
       if (why) return refuse(prev, why);
       s.revealed.push(a.cell);
@@ -440,8 +440,8 @@ export function act(prev: RunState, a: RunAction): ActResult {
     }
 
     case 'quill': {
-      if (s.round === s.setup.rounds) return refuse(prev, 'The last week has every number already');
-      if (bagCount(s.bag) <= RUN.finalReserve) return refuse(prev, 'No spare numbers are left to draw');
+      if (s.round === s.setup.rounds) return refuse(prev, 'You already have every number');
+      if (bagCount(s.bag) <= RUN.finalReserve) return refuse(prev, 'There are no extra numbers left');
       const why = spend(s, 'quill');
       if (why) return refuse(prev, why);
       // The extra number keeps the round's promise too: some layout of every number meets all three.
@@ -456,11 +456,11 @@ export function act(prev: RunState, a: RunAction): ActResult {
         s.tokens = [...s.tokens, ...giveTokens(s, drawn)];
         return { state: s, ok: true };
       }
-      return refuse(prev, 'No extra number would keep all three requests possible');
+      return refuse(prev, 'An extra number would make this week\'s requests impossible');
     }
 
     case 'gilder': {
-      if (s.gilded) return refuse(prev, 'Double is already on this round');
+      if (s.gilded) return refuse(prev, 'You\'ve already used Double this week');
       const why = spend(s, 'gilder');
       if (why) return refuse(prev, why);
       s.gilded = true;
@@ -468,8 +468,8 @@ export function act(prev: RunState, a: RunAction): ActResult {
     }
 
     case 'inkwell': {
-      if (s.setup.zen) return refuse(prev, 'A Zen garden needs no water');
-      if (s.ink >= s.setup.startInk) return refuse(prev, 'Your watering can is already full');
+      if (s.setup.zen) return refuse(prev, 'Zen gardens don\'t use water');
+      if (s.ink >= s.setup.startInk) return refuse(prev, 'You already have all your water');
       const why = spend(s, 'inkwell');
       if (why) return refuse(prev, why);
       s.ink++;
@@ -499,7 +499,7 @@ export function act(prev: RunState, a: RunAction): ActResult {
     }
 
     case 'clear': {
-      if (!s.tokens.some((t) => t.cell >= 0)) return refuse(prev, 'None of your numbers are planted');
+      if (!s.tokens.some((t) => t.cell >= 0)) return refuse(prev, 'You haven\'t planted any numbers');
       for (const t of s.tokens) t.cell = -1;
       return { state: s, ok: true };
     }

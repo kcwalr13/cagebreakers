@@ -14,7 +14,8 @@ import { sheet } from '../nav';
 import { ShedList } from './Guide';
 import { Portrait, coinWord } from './Portrait';
 import { chooseFolk, playing, putOnGraft, siege, siegeBook, treeTab, unlockElement } from './state';
-import { graftIcon, round1, soft, tagsOf, tierName } from './words';
+import { AirBadge, StatBlock } from './Dock';
+import { graftIcon, soft, tierName } from './words';
 
 /** A folk's defenders by their place in its tree. */
 export function treeOf(folk: Folk): { starts: DefenderId[]; grown: DefenderId[][]; greats: DefenderId[]; legend: DefenderId } {
@@ -31,9 +32,9 @@ export function FolkChoice({ s }: { s: SiegeState }) {
   if (s.folk || !s.keeper || s.elements.length || s.phase !== 'build' || s.offer || playing.value) return null;
   const k = KEEPERS[s.keeper.kind], own = FOLK_IDS.find((f) => FOLK[f].keeper === s.keeper!.kind)!;
   return (
-    <div class="gs-choice" role="dialog" aria-label="Choose who defends the garden">
-      <h2>Who comes with {k.name}?</h2>
-      <p>Each folk has its own defenders, its own tree, and one rule of its own.</p>
+    <div class="gs-choice" role="dialog" aria-label="Choose your team">
+      <h2>Choose your team</h2>
+      <p>Each team has its own defenders and its own bonus.</p>
       <div class="gs-folks">{([own, 'wild'] as const).map((id) => <FolkCard key={id} id={id} own={id === own ? k.name : null} />)}</div>
     </div>
   );
@@ -43,10 +44,10 @@ function FolkCard({ id, own }: { id: FolkId; own: string | null }) {
   return (
     <button class={`gs-folk f-${id}`} aria-label={`${f.name}. ${f.text} ${f.rule.name}: ${f.rule.text}`} onClick={() => chooseFolk(id)}>
       <span class="gs-folk-art" aria-hidden="true">{[...t.starts, t.greats[0]!, t.legend].slice(-5).map((k) => <Portrait key={k} id={k} size={k === t.legend ? 66 : 48} level={k === t.legend ? 2 : 1} />)}</span>
-      <b>{f.name}{own ? <small> {own}’s own</small> : null}</b>
+      <b>{f.name}{own ? <small> {own}’s team</small> : null}</b>
       <span class="gs-folk-text">{f.text}</span>
-      <span class="gs-folk-rule"><i>{f.rule.name}</i> {f.rule.text}</span>
-      {held ? <span class="gs-keeper-held"><Icon name="medal" class="ico" />{held.held} {held.held === 1 ? 'season' : 'seasons'} held, up to {SKILLS[held.at].name}</span> : null}
+      <span class="gs-folk-rule"><i>{f.rule.name}:</i> {f.rule.text}</span>
+      {held ? <span class="gs-keeper-held"><Icon name="medal" class="ico" />{held.held} {held.held === 1 ? 'win' : 'wins'}, hardest on {SKILLS[held.at].name}</span> : null}
     </button>
   );
 }
@@ -55,8 +56,8 @@ function FolkCard({ id, own }: { id: FolkId; own: string | null }) {
 function Node({ k, s, on, pick, size = 44, elder }: { k: DefenderId; s: SiegeState | null; on: boolean; pick: (k: DefenderId) => void; size?: number; elder?: boolean }) {
   const d = DEFENDERS[k], far = !!s && !d.elements.every((e) => s.elements.includes(e)), have = s?.placed.some((p) => p.kind === k);
   return (
-    <button class={`gs-node el-${d.elements[0]}${far ? ' far' : ''}${have ? ' have' : ''}${on ? ' on' : ''}${elder ? ' elder' : ''}`} aria-pressed={on} aria-label={`${d.name}: ${tierName(k)}${have ? ', growing now' : ''}`} onClick={() => pick(k)}>
-      <Portrait id={k} size={size} level={d.tier >= 3 ? 2 : d.tier === 2 ? 1 : 0} /><small>{soft(d.name)}</small>
+    <button class={`gs-node el-${d.elements[0]}${far ? ' far' : ''}${have ? ' have' : ''}${on ? ' on' : ''}${elder ? ' elder' : ''}`} aria-pressed={on} aria-label={`${d.name}: ${tierName(k)}${d.air === 'no' ? '' : ', can hit air'}${have ? ', in your garden' : ''}`} onClick={() => pick(k)}>
+      <Portrait id={k} size={size} level={d.tier >= 3 ? 2 : d.tier === 2 ? 1 : 0} />{d.air !== 'no' ? <AirBadge /> : null}<small>{soft(d.name)}</small>
     </button>
   );
 }
@@ -79,6 +80,11 @@ export function TreePicture({ folk, s, on, pick }: { folk: Folk; s: SiegeState |
   );
 }
 
+/** How to read a tree, under it. */
+export const TreeHint = ({ folk }: { folk: Folk }) => (
+  <p class="muted-sm">Tap a defender to see its stats. <AirBadge /> means it can hit air. At level 3, a defender can grow into one above it.{folk.id === 'wild' ? ' Combine two elements for tier 2 and three for tier 3.' : ' Tier 3 needs a second branch unlocked.'} You can have one of each tier 3 defender, and one legend.</p>
+);
+
 /** What's known of a defender: what it does at its first level and its best, with the season's grafts on. */
 export function NodeCard({ k, s }: { k: DefenderId; s: SiegeState | null }) {
   const d = DEFENDERS[k], grafts = s?.grafts ?? [], a = strikeOf(k, 0, grafts), b = strikeOf(k, d.levels.length - 1, grafts);
@@ -87,9 +93,10 @@ export function NodeCard({ k, s }: { k: DefenderId; s: SiegeState | null }) {
     <div class={`gs-nodecard el-${e}`} role="status">
       <Portrait id={k} size={64} level={d.tier >= 2 ? 2 : 1} />
       <div><b>{d.name}</b> <small>{tierName(k)}</small><p>{d.text}</p>
-        <span class="gs-tags"><span><b>{round1(a.harm)}–{round1(b.harm)}</b> harm</span><span><b>{round1(a.range)}–{round1(b.range)}</b> reach</span><span>every <b>{round1(b.every)}</b> s</span><span><b>{d.levels[0]!.cost}</b> coins to grow</span>{tagsOf(b).slice(0, 5).map((t) => <span key={t} class="t">{t}</span>)}</span>
+        <p class="gs-cost">Costs {coinWord(d.levels[0]!.cost)}{d.tier > 1 ? ', grown from a level 3 defender below it' : ''}.</p>
         {shut && price !== null ? <button class="btn primary" disabled={!!playing.value || s!.coins < price} onClick={() => unlockElement(e!)}>Unlock {BRANCHES[e!].name.toLowerCase()}{price ? `, ${coinWord(price)}` : ''}</button> : null}
       </div>
+      <StatBlock kind={k} st={a} best={b} />
     </div>
   );
 }
@@ -99,8 +106,8 @@ function GraftButton({ g, s }: { g: Graft; s: SiegeState | null }) {
   const inner = <><Icon name={graftIcon(g.id)} class="ico" /><b>{g.name}</b><span>{g.text}</span></>;
   if (!s) return <div class="gs-graft">{inner}</div>;
   return (
-    <button class={`gs-graft${mine ? ' mine' : has ? ' other' : ''}${why && !has ? ' shut' : ''}`} aria-label={`${g.name}: ${g.text} ${mine ? 'On this branch' : has ? 'Not chosen' : coinWord(price)}`} disabled={!!has || !!playing.value} aria-disabled={!!why || undefined} onClick={() => putOnGraft(g.id)}>
-      {inner}{mine ? <i class="gs-graft-on"><Icon name="check" class="ico" />On</i> : has ? null : <i class={`gs-coin${s.coins < price ? ' poor' : ''}`}><Icon name="gold" class="ico" />{price}</i>}
+    <button class={`gs-graft${mine ? ' mine' : has ? ' other' : ''}${why && !has ? ' shut' : ''}`} aria-label={`${g.name}: ${g.text} ${mine ? 'Bought' : has ? 'Not available' : coinWord(price)}`} disabled={!!has || !!playing.value} aria-disabled={!!why || undefined} onClick={() => putOnGraft(g.id)}>
+      {inner}{mine ? <i class="gs-graft-on"><Icon name="check" class="ico" />Bought</i> : has ? null : <i class={`gs-coin${s.coins < price ? ' poor' : ''}`}><Icon name="gold" class="ico" />{price}</i>}
     </button>
   );
 }
@@ -111,8 +118,8 @@ export function GraftList({ folk, s }: { folk: Folk; s: SiegeState | null }) {
       {folk.branches.map((b) => {
         const shut = !!s && !s.elements.includes(b);
         return (
-          <section key={b} class={`gs-graftset el-${b}${shut ? ' shut' : ''}`} aria-label={`${BRANCHES[b].name}'s grafts`}>
-            <h3><Portrait id={BRANCHES[b].defender} size={30} />{BRANCHES[b].name}<small>{shut ? 'Not unlocked yet' : BRANCHES[b].text}</small></h3>
+          <section key={b} class={`gs-graftset el-${b}${shut ? ' shut' : ''}`} aria-label={`${BRANCHES[b].name} upgrades`}>
+            <h3><Portrait id={BRANCHES[b].defender} size={30} />{BRANCHES[b].name}<small>{shut ? 'Locked' : BRANCHES[b].text}</small></h3>
             {([0, 1] as const).map((tier) => <div key={tier} class="gs-graftpair"><span class="gs-graftpair-n">{tier + 1}</span>{graftsOf(b, tier).map((g) => <GraftButton key={g.id} g={g} s={s} />)}</div>)}
           </section>
         );
@@ -135,11 +142,11 @@ export function SiegeTree() {
       <div class="seg" role="group" aria-label="Tree or Shed">{([['tree', 'Tree'], ['shed', 'Shed']] as const).map(([t, name]) => <button key={t} aria-pressed={tab === t} onClick={() => (treeTab.value = t)}>{name}</button>)}</div>
       {tab === 'shed' ? <ShedList s={s} /> : (
         <>
-          <p class="gs-rule"><b>{folk.rule.name}.</b> {folk.rule.text}</p>
+          <p class="gs-rule"><b>{folk.rule.name}:</b> {folk.rule.text}</p>
           <TreePicture folk={folk} s={s} on={on} pick={(k) => pick(on === k ? null : k)} />
-          {on ? <NodeCard k={on} s={s} /> : <p class="muted-sm">Tap anyone to see what they do. A defender at its best grows into those above it.{folk.id === 'wild' ? ' Any two elements make a hybrid.' : ''}</p>}
-          <h3 class="gs-h3">Grafts</h3>
-          <p class="muted-sm">A graft changes every defender on its branch for the season, those to come as well. You choose one of each two.</p>
+          {on ? <NodeCard k={on} s={s} /> : <TreeHint folk={folk} />}
+          <h3 class="gs-h3">Branch upgrades</h3>
+          <p class="muted-sm">Each one applies to every defender on its branch for the rest of the game. Pick one from each pair.</p>
           <GraftList folk={folk} s={s} />
         </>
       )}

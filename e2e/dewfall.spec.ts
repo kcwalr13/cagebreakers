@@ -36,19 +36,19 @@ async function tapSquare(p: PWPage, cell: number) {
 test('Dewfall: the title offers the book and the daily puzzles; a first puzzle is solved by marking its trail', async ({ page: p }, info) => {
   await fresh(p);
   await p.getByRole('button', { name: /Dewfall/ }).first().click();
-  await expect(p.getByRole('button', { name: /The book/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: /^Puzzles/ })).toBeVisible();
   await expect(p.getByRole('button', { name: /Daily Dewfall, small/ })).toBeVisible();
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('dew-01-title.png') });
 
-  await p.getByRole('button', { name: /The book/ }).click();
+  await p.getByRole('button', { name: /^Puzzles/ }).click();
   await expect(p.locator('.df-chapter')).toHaveCount(7);
   await expect(p.locator('.df-chapter.locked')).toHaveCount(6);
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('dew-02-book.png') });
   await p.getByRole('button', { name: 'First Light 1' }).click();
   await expect(p.locator('.dew-board')).toBeVisible();
-  await expect(p.locator('.status')).toContainText('Only the counts');
+  await expect(p.locator('.status')).toContainText('Just the numbers on the edges');
   await noSmallButtons(p);
   await p.screenshot({ path: info.outputPath('dew-03-puzzle.png') });
 
@@ -92,8 +92,8 @@ test('Dewfall: the lantern costs a star, counts fill their lines, and the help s
 
   // The lantern asks first, then lights a square.
   await p.getByRole('button', { name: /^Lantern/ }).click();
-  await expect(p.locator('.status')).toContainText('one star, not two');
-  await p.getByRole('button', { name: 'Light' }).click();
+  await expect(p.locator('.status')).toContainText('only get 1 star');
+  await p.getByRole('button', { name: 'Use it' }).click();
   expect(await D(p, '(d) => d.attempt().lit.length')).toBe(1);
   await expect(p.locator('.df-sq.lit')).toHaveCount(1);
   await p.screenshot({ path: info.outputPath('dew-07-lantern.png') });
@@ -102,12 +102,12 @@ test('Dewfall: the lantern costs a star, counts fill their lines, and the help s
   await D(p, '(d) => { d.nearly(); const z = d.puzzle(); d.act({ type: "paint", cells: z.trail, mark: 1 }); }');
   await p.locator('.dew-wrap').click();
   await expect(p.locator('.df-solved .df-stars')).toHaveAttribute('aria-label', '1 of 2 stars');
-  await p.getByRole('button', { name: 'Back to the title' }).click();
+  await p.getByRole('button', { name: 'Back to menu' }).click();
   await expect(p.getByRole('button', { name: /Daily Dewfall, medium.*done, 1 star/ })).toBeVisible();
   await expect(p.locator('.streak-chip')).toContainText('1');
 
   await p.getByRole('button', { name: /How to play/ }).click();
-  await expect(p.getByRole('dialog')).toContainText('A scarecrow');
+  await expect(p.getByRole('dialog')).toContainText('Scarecrow:');
   await expect(p.locator('.df-sample')).toHaveCount(6);
   await p.waitForTimeout(400);
   await p.screenshot({ path: info.outputPath('dew-08-help.png') });

@@ -9,6 +9,7 @@ import {
 import { KEEPERS } from '../../content/keepers';
 import { BRANCHES } from '../../content/siege-folk';
 import { mapById } from '../../content/siege-maps';
+import { targetsWord } from '../../content/siege-text';
 import { levelOf } from '../../core/siege/keeper';
 import { type SiegeState, folkOf, siegeScore } from '../../core/siege/run';
 import { coachOff, coachSeen, dismissTip } from '../coach';
@@ -31,13 +32,13 @@ export function FirstElement({ s }: { s: SiegeState }) {
   return (
     <div class="gs-choice" role="dialog" aria-label={`Pick your first ${folk.word}`}>
       <h2>Pick your first {folk.word}</h2>
-      <p>{folk.id === 'wild' ? 'It\'s free. The next ones cost coins, and any two make a hybrid.' : 'It\'s free. The other two cost coins, and each grows a different way.'}</p>
+      <p>{folk.id === 'wild' ? 'The first one is free. You can unlock the others with coins and combine them.' : 'The first one is free. You can unlock the other two with coins.'}</p>
       <div class={`gs-choice-four${folk.id === 'wild' ? '' : ' three'}`}>
         {folk.branches.map((e) => {
           const d = DEFENDERS[BRANCHES[e].defender];
           return (
-            <button key={e} class={`gs-pick el-${e}`} aria-label={`${BRANCHES[e].name}: ${d.name}. ${d.text}`} onClick={() => unlockElement(e)}>
-              <Portrait id={d.id} size={72} level={1} /><b>{BRANCHES[e].name}</b><small>{d.name}</small><span>{d.text}</span>
+            <button key={e} class={`gs-pick el-${e}`} aria-label={`${BRANCHES[e].name}: ${d.name}. Hits ${targetsWord(d.air).toLowerCase()}. ${d.text}`} onClick={() => unlockElement(e)}>
+              <Portrait id={d.id} size={72} level={1} /><b>{BRANCHES[e].name}</b><small>{d.name}</small><i class={`gs-hits${d.air === 'no' ? '' : ' air'}`}>{targetsWord(d.air)}</i><span>{d.text}</span>
             </button>
           );
         })}
@@ -51,11 +52,11 @@ export function GiftChoice({ s }: { s: SiegeState }) {
   const [aside, setAside] = useState(false);
   useEffect(() => setAside(false), [s.wave]);
   if (!s.offer || playing.value) return null;
-  if (aside) return <button class="gs-aside" onClick={() => setAside(false)}><Icon name="gift" class="ico" /> Pick a gift</button>;
+  if (aside) return <button class="gs-aside" onClick={() => setAside(false)}><Icon name="gift" class="ico" /> Choose a gift</button>;
   return (
-    <div class="gs-choice" role="dialog" aria-label="Pick a gift">
-      <h2>Keep one gift</h2>
-      <p>It changes the rules for the rest of the season.</p>
+    <div class="gs-choice" role="dialog" aria-label="Choose a gift">
+      <h2>Choose a gift</h2>
+      <p>It lasts for the rest of the game.</p>
       <div class="gs-gifts">
         {s.offer.map((id) => (
           <button key={id} class={`gs-gift${GIFTS[id].needs ? ` el-${GIFTS[id].needs}` : ''}`} onClick={() => pickGift(id)}>
@@ -64,8 +65,8 @@ export function GiftChoice({ s }: { s: SiegeState }) {
         ))}
       </div>
       <div class="gs-choice-foot">
-        <button class="btn" onClick={() => setAside(true)}>See the garden</button>
-        <button class="btn" disabled={s.swaps < 1} onClick={swapGifts}><Icon name="swap" />{s.swaps ? 'Swap all three (once)' : 'Already swapped'}</button>
+        <button class="btn" onClick={() => setAside(true)}>Look at my garden</button>
+        <button class="btn" disabled={s.swaps < 1} onClick={swapGifts}><Icon name="swap" />{s.swaps ? 'Get 3 new ones (once)' : 'Already used'}</button>
       </div>
     </div>
   );
@@ -82,13 +83,13 @@ export function FirstSteps({ s }: { s: SiegeState }) {
   if (coachOff.value || coachSeen.value.includes('siege-steps') || s.wave > 1 || !s.elements.length || playing.value) return null;
   const hedge = s.placed.filter((p) => p.kind === 'bramble').length, grown = s.placed.some((p) => p.kind !== 'bramble');
   const first = DEFENDERS[BRANCHES[s.elements[0]!].defender];
-  const step = hedge < 5 && !grown ? { n: 1, text: 'Drag across the lawn, right over the path, to plant a hedge. See how the path bends round it.', hand: true }
-    : !grown ? brush.value === first.id ? { n: 2, text: 'Now tap a bramble beside the path.' } : { n: 2, text: `A hedge only scratches. Tap ${first.name} below, then a bramble beside the path.` }
-      : { n: 3, text: s.keeper ? `Tap ${KEEPERS[s.keeper.kind].name}, then a tile, to say where ${KEEPERS[s.keeper.kind].they} stands. Then send for the first wave.` : 'Grow another if you can, then send for the first wave.' };
+  const step = hedge < 5 && !grown ? { n: 1, text: 'Drag across the lawn, right over the path, to plant a wall of brambles. The path will bend around it.', hand: true }
+    : !grown ? brush.value === first.id ? { n: 2, text: `Tap a bramble next to the path to turn it into a ${first.name.toLowerCase()}.` } : { n: 2, text: `Now add a defender. Tap ${first.name} below, then tap a bramble next to the path.` }
+      : { n: 3, text: s.keeper ? `To move ${KEEPERS[s.keeper.kind].name}, tap ${KEEPERS[s.keeper.kind].they === 'he' ? 'him' : 'her'} and then a tile. When you're ready, tap Start wave 1.` : 'Add another if you can, then tap Start wave 1.' };
   return (
     <div class="gs-steps" role="status">
       <span class="gs-steps-n">{step.n}/3</span><span>{step.text}</span>
-      <button class="icon-btn" aria-label="Skip the first steps" onClick={() => dismissTip('siege-steps')}><Icon name="close" /></button>
+      <button class="icon-btn" aria-label="Skip the tutorial" onClick={() => dismissTip('siege-steps')}><Icon name="close" /></button>
       {step.hand ? <span class="gs-hand" aria-hidden="true" /> : null}
     </div>
   );
@@ -104,11 +105,11 @@ function SeasonLine({ s }: { s: SiegeState }) {
   const at = worst?.eaten ? pts[s.records.indexOf(worst) + 1]! : null;
   return (
     <figure class="gs-line-chart">
-      <figcaption>Seedlings, wave by wave</figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Started with ${start} seedlings and ended with ${Math.max(0, s.seedlings)}${worst?.eaten ? `. The worst was wave ${worst.wave}, when ${worst.eaten} were eaten` : ''}`}>
+      <figcaption>Seedlings left after each wave</figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Started with ${start} seedlings and ended with ${Math.max(0, s.seedlings)}${worst?.eaten ? `. The worst was wave ${worst.wave}, when ${worst.eaten} were lost` : ''}`}>
         {s.records.map((r, i) => (PESTS[Object.keys(r.got ?? {})[0] as PestId]?.boss || r.wave % 10 === 0 ? <line key={i} class="boss" x1={pts[i + 1]![0]} x2={pts[i + 1]![0]} y1="8" y2={H - 8} /> : null))}
         <path class="area" d={`${d}L${pts[pts.length - 1]![0]} ${H - 8}L6 ${H - 8}Z`} /><path class="line" d={d} />
-        {at ? <><circle cx={at[0]} cy={at[1]} r="4" /><text x={Math.min(W - 70, Math.max(4, at[0] - 30))} y={at[1] < 40 ? at[1] + 18 : at[1] - 9}>wave {worst!.wave}: −{worst!.eaten}</text></> : null}
+        {at ? <><circle cx={at[0]} cy={at[1]} r="4" /><text x={at[0] > 90 ? at[0] - 8 : at[0] + 7} y={at[0] > 90 ? Math.min(H - 11, at[1] + 11) : at[1] - 7} text-anchor={at[0] > 90 ? 'end' : 'start'}>Wave {worst!.wave}: −{worst!.eaten}</text></> : null}
       </svg>
     </figure>
   );
@@ -128,28 +129,28 @@ export function SeasonEnd({ s }: { s: SiegeState }) {
       <header class="header"><button class="icon-btn" aria-label="Back to title" onClick={goBack}><Icon name="back" /></button><div class="title"><div class="title-page">{map.name}</div></div></header>
       <div class={`gs-end-hero ${won ? 'won' : 'lost'}`}>
         <GardenPicture map={map} width={452} height={150} placed={s.placed} seedlings={0} />
-        <div class="gs-end-verdict"><h1>{won ? (clean ? 'Not a leaf lost' : 'The garden held') : s.endless ? 'Overgrown at last' : 'The seedlings are gone'}</h1>
-          <p>{won ? `${s.seedlings} seedlings made it through ${SEASON_WAVES} waves.` : s.endless ? `You held ${score.beyond} ${score.beyond === 1 ? 'wave' : 'waves'} past the season.` : `Wave ${s.wave} ate the last of them.`}</p></div>
+        <div class="gs-end-verdict"><h1>{won ? (clean ? 'Perfect win!' : 'You won!') : 'Game over'}</h1>
+          <p>{won ? `You survived all ${SEASON_WAVES} waves with ${s.seedlings} ${s.seedlings === 1 ? 'seedling' : 'seedlings'} left.` : s.endless ? `You survived ${score.beyond} extra ${score.beyond === 1 ? 'wave' : 'waves'}.` : `You lost your last seedling on wave ${s.wave}.`}</p></div>
       </div>
       <div class="gs-end-score">
         <span class="gs-score"><small>Score</small><b>{score.total}</b></span>
-        <span class="gs-score-how">{s.endless ? <>{s.wonWith} for the season, and {score.total - s.wonWith} for playing on</> : <>{score.held} waves × {SIEGE.wavePoints}{won ? `, ${s.seedlings} seedlings × ${SIEGE.seedlingPoints}, and ${score.coins} coins` : ''}{score.times !== 1 ? `, × ${score.times} as a ${skill.name}` : ''}</>}
-          <br />{score.total >= best && score.total > 0 ? <b class="good">{s.day ? 'Your best today' : 'Your best here'}</b> : `Best ${best}`}</span>
+        <span class="gs-score-how">{s.endless ? <>{s.wonWith} for the win, plus {score.total - s.wonWith} for extra waves</> : <>{score.held} waves × {SIEGE.wavePoints}{won ? `, ${s.seedlings} seedlings × ${SIEGE.seedlingPoints}, and ${score.coins} coins` : ''}{score.times !== 1 ? `, × ${score.times} for ${skill.name}` : ''}</>}
+          <br />{score.total >= best && score.total > 0 ? <b class="good">{s.day ? 'New best today' : 'New best here'}</b> : `Best ${best}`}</span>
       </div>
-      {won && !s.day ? <p class="gs-medal-won"><Icon name="medal" class="ico" /> {skill.name} medal for {theGarden(map.name)}{clean ? ', with not a seedling lost' : ''}. {siegeMedals.value.have} of {siegeMedals.value.of} medals.</p> : null}
+      {won && !s.day ? <p class="gs-medal-won"><Icon name="medal" class="ico" /> {clean ? 'Gold' : ''} {skill.name} medal for {theGarden(map.name)}. {siegeMedals.value.have} of {siegeMedals.value.of} medals.</p> : null}
       <SeasonLine s={s} />
-      {s.keeper ? <p class={`gs-end-keeper k-${s.keeper.kind}`}><span class="gs-keeper-art"><Portrait id={s.keeper.kind} size={52} /></span><span><b>{KEEPERS[s.keeper.kind].name}</b>, with {folkOf(s).name.replace('The', 'the')}, reached level {levelOf(s.keeper.learned)} and stopped {s.keeper.stopped ?? 0} {s.keeper.stopped === 1 ? 'pest' : 'pests'}.</span></p> : null}
+      {s.keeper ? <p class={`gs-end-keeper k-${s.keeper.kind}`}><span class="gs-keeper-art"><Portrait id={s.keeper.kind} size={52} /></span><span><b>{KEEPERS[s.keeper.kind].name}</b>, with {folkOf(s).name.replace('The', 'the')}, reached level {levelOf(s.keeper.learned)} and defeated {s.keeper.stopped ?? 0} {s.keeper.stopped === 1 ? 'pest' : 'pests'}.</span></p> : null}
       <div class="gs-end-two">
-        <section><h3>Best defenders</h3>{top.length ? <ol>{top.map((p) => <li key={p.id}><Portrait id={p.kind as DefenderId} size={34} level={p.level} /><span>{DEFENDERS[p.kind].name}</span><b>{p.stopped ?? 0}</b></li>)}</ol> : <p class="muted-sm">Nothing grew past a bramble.</p>}
-          {hedges ? <p class="muted-sm">Brambles stopped {hedges} more. {stopped} stopped in all.</p> : null}</section>
-        <section><h3>What got through</h3>{got.length ? <ol>{got.map(([k, n]) => <li key={k}><Portrait id={k} size={34} /><span>{PESTS[k].name}</span><b>{n}</b></li>)}</ol> : <p class="muted-sm">Nothing at all.</p>}
+        <section><h3>Most pests defeated</h3>{top.length ? <ol>{top.map((p) => <li key={p.id}><Portrait id={p.kind as DefenderId} size={34} level={p.level} /><span>{DEFENDERS[p.kind].name}</span><b>{p.stopped ?? 0}</b></li>)}</ol> : <p class="muted-sm">You didn't place any defenders.</p>}
+          {hedges ? <p class="muted-sm">Pests defeated by brambles: {hedges}. Total: {stopped}.</p> : null}</section>
+        <section><h3>Pests that got through</h3>{got.length ? <ol>{got.map(([k, n]) => <li key={k}><Portrait id={k} size={34} /><span>{PESTS[k].name}</span><b>{n}</b></li>)}</ol> : <p class="muted-sm">None!</p>}
           {!won && got[0] ? <p class="gs-tip">{PESTS[got[0][0]].tip}</p> : null}</section>
       </div>
       <div class="gs-end-btns">
-        {won ? <button class="btn primary wide" onClick={playOn}><Icon name="endless" />Play on, as long as it holds</button> : <button class="btn primary wide" onClick={startOver}>Try again</button>}
-        {won && harder && !s.day ? <button class="btn wide" onClick={() => startSiege(undefined, s.map, harder)}>Again as a {SKILLS[harder].name}</button> : null}
-        {won ? <button class="btn wide" onClick={startOver}>Start over</button> : null}
-        <button class="btn wide" onClick={() => (screen.value = 'siegemaps')}>Another garden</button>
+        {won ? <button class="btn primary wide" onClick={playOn}><Icon name="endless" />Keep playing (endless)</button> : <button class="btn primary wide" onClick={startOver}>Try again</button>}
+        {won && harder && !s.day ? <button class="btn wide" onClick={() => startSiege(undefined, s.map, harder)}>Try {SKILLS[harder].name} difficulty</button> : null}
+        {won ? <button class="btn wide" onClick={startOver}>Play again</button> : null}
+        <button class="btn wide" onClick={() => (screen.value = 'siegemaps')}>Choose another garden</button>
       </div>
       <div class="bottom-pad" />
     </div>

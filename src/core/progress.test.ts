@@ -173,7 +173,7 @@ describe('the home garden', () => {
     expect(buyAndLay(p, empty, 'bench').ok).toBe(true);
     p = buyAndLay(p, empty, 'bench').profile;
     expect(p.leaf).toBe(100 - homeItem('bench').price);
-    expect(buyHome(p, 'bench').reason).toBe('Already yours');
+    expect(buyHome(p, 'bench').reason).toBe('You already own this');
     expect(plantHome(p, bed, 'poppy').reason).toMatch(/No seed packet/);
     p = { ...p, home: { ...p.home, tray: ['poppy'] } };
     expect(plantHome(p, empty, 'poppy').reason).toMatch(/go in a bed/);

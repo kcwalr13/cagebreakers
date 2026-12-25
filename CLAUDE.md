@@ -16,6 +16,20 @@ Stop and ask Kyle only when a pillar conflicts with what can be built, a change 
 loop or anything Kyle owns (vision, pillars, art direction, name, scope), or a taste call has no
 defensible default. Each milestone ends at a gate only Kyle can pass.
 
+## How the game talks
+
+- Plain English, the way a person would explain it: short sentences, everyday words, instructions that say what to do. No
+  poetic phrasing, no invented terms where a common one exists. `src/content/wording.test.ts` reads every line of player text and
+  fails on phrases that were cut, each with what to say instead. Print it all with
+  `WORDS=1 npx vitest run src/content/wording.test.ts --disable-console-intercept`.
+- One word for each thing in Garden Siege: damage, range, attacks/s and attack speed, health, armor, ability and cooldown, XP and
+  level, tile, entrance and exit, "start the wave", defeated (pests), lost (seedlings), game (never season), team, branch (element in
+  the Wild Garden, whose `air` is called Wind), branch upgrade, tier 1 to 3 and legend.
+- What a defender can hit is always said, first, as "Ground" or "Ground & air". Bonuses that always apply read "+20% damage", ones
+  that depend on the target "2× damage to bosses", times "1.5s", distances in tiles.
+- Ability text is written from the numbers in `src/content/siege-text.ts` (`effectsOf` for what an attack does, `modsText` for branch
+  upgrades). Never write a number by hand where one of these can say it.
+
 ## Rules of the codebase
 
 - `src/core` is pure and deterministic: no DOM, no `Date`, no `Math.random`. All randomness comes from
@@ -97,11 +111,11 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   branch's first defender is `BRANCHES[e].defender`. Tiers are 1 (starters), 2 (forks and hybrids), 3 (great defenders, one of
   each to a garden, needing a second branch) and 4 (one legend, needing every branch). A graft is only `Mods` on every defender
   of its branch, so a new one needs content alone; a new trick needs a field in `Tricks`, a line in `strikeOf`
-  (`src/core/siege/stats.ts`), its effect in `sim.ts` and a tag in `src/app/siege/words.ts`. The rules live in `statsOf` (kin,
+  (`src/core/siege/stats.ts`), its effect in `sim.ts` and its words in `effectsOf` (`src/content/siege-text.ts`). The rules live in `statsOf` (kin,
   nightfall by `isNight`, deep roots) and the `move` action (wings). `FOLK[*].harm` keeps the folk level with each other. Moths,
   wasps, moles and grasshoppers pass the maze by, so their strength is kept low and `SIEGE.toughness` high: raise one of them
-  and a straight path starts to beat a maze. Player text calls them folk, branches (elements in the Wild Garden), grafts, great
-  defenders and legends.
+  and a straight path starts to beat a maze. Player text calls a folk a
+  team and a graft a branch upgrade.
 - A season has one keeper, a hero who fights (`SiegeState.keeper`, a `KeeperNow`). Who they are, their `Traits` and
   their five pairs of skills are content (`src/content/keepers.ts`); `src/core/siege/keeper.ts` works out levels, the
   pair to choose from and `traitsOf`, and the sim's `Hero` (`stepHero`, `heroCall`, `learn` in `sim.ts`) walks, holds
@@ -109,16 +123,15 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   needs content and an icon (`k` + its id in `scripts/assets.mjs`), and new behaviour needs a trait. Sending a keeper
   somewhere mid-wave and using their call are `WaveMove`s (`go`, `keeper`), so waves still replay. Keepers must make a
   maze worth more, never replace it: Bramwell reaches over the hedges beside him for that reason. Player text calls
-  them keepers, with names, spirit, skills and calls.
+  them keepers, with health (`spirit`), skills and an ability (`call`).
 - Garden Siege's screen: the garden is one canvas. `src/app/siege/art.ts` draws every creature with the tools in `art-kit.ts` (the folk's are in `art-folk.ts`), `scene.ts` the ground,
   trails and hedges in each of the four looks (`LOOKS`), and `stage.ts` puts a frame together and draws effects; the
   stage goes still 20 seconds after the last touch, and at once with less motion. `Board.tsx` holds the gestures,
   `Dock.tsx` the bar and the dock (which keeps one height), `Overlays.tsx` choices, banners, first steps and the season's
   end, `Guide.tsx` the sheets, `Tree.tsx` choosing a folk, the tree, grafts and the Shed's tab, `Keeper.tsx` everything about keepers, `Gardens.tsx` the picker. Styles are in `siege.css` (`gs-`). New creatures need a drawing
   in `art.ts` or `art-folk.ts`, checked in all looks with `/lab/art.html` and `/lab/gardens.html` under `npx vite`. Tests find tiles with
-  `__siege.at(cell)`. Player text calls them pests, brambles, defenders, elders, elements, hybrids, companions, gifts,
-  powers (Acorns, Downpour), beehives, honey, interest, the Shed, gardens, levels, medals, gaps, gates, waves, seedlings
-  and coins. The title's three covers (`src/app/Covers.tsx`) are drawn with the same art.
+  `__siege.at(cell)`. Player text calls them pests, brambles, defenders, hybrids, companions, gifts, abilities
+  (Acorns, Downpour), beehives, interest, the Shed, gardens, levels, medals, waves, seedlings and coins. The title's three covers (`src/app/Covers.tsx`) are drawn with the same art.
 - After a change to pests, defenders, waves, levels, gifts, gardens or the economy: `npx tsx lab/siege.ts 8 -v`. In every
   garden Hands (a plain mazer that uses its powers) wins most seasons at Sprout and Gardener, some at Green Thumb and
   few at Master Gardener; Plain, with no maze, wins far fewer than Mazer at Gardener (keepers and the shape of `SIEGE.toughness` both move this); Brambles, with no defenders, loses

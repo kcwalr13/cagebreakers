@@ -177,11 +177,11 @@ export const graftAt = (s: { grafts: readonly string[] }, branch: Element, tier:
 /** Why a graft can't go on, or null. */
 export function graftBlocker(s: Pick<SiegeState, 'folk' | 'elements' | 'grafts' | 'coins' | 'gifts'>, g: Graft): string | null {
   const has = graftAt(s, g.branch, g.tier), name = BRANCHES[g.branch].name;
-  if (has) return has.id === g.id ? 'It\'s already on' : `${name} already has ${has.name} there`;
+  if (has) return has.id === g.id ? 'You already have this upgrade' : `You already picked ${has.name} for this branch`;
   if (!s.elements.includes(g.branch)) return `Unlock ${name.toLowerCase()} first`;
-  if (g.tier === 1 && !graftAt(s, g.branch, 0)) return 'Put on one of the first two before this';
+  if (g.tier === 1 && !graftAt(s, g.branch, 0)) return 'Buy one of the first two upgrades before this';
   const price = graftPrice(s, g.tier);
-  return s.coins < price ? `That costs ${coins(price)}` : null;
+  return s.coins < price ? `Not enough coins: that costs ${coins(price)}` : null;
 }
 export const blockedBy = (placed: readonly Pick<Placed, 'cell'>[]) => new Set(placed.map((p) => p.cell));
 /** The tiles pests from each gap walk this wave. A season always has a way through: planting refuses to close it. */
@@ -214,7 +214,7 @@ export function growthsOf(s: Pick<SiegeState, 'elements'> & { folk?: FolkId | nu
   };
   if (def.tier === 3) {
     const missing = folk.branches.filter((e) => !s.elements.includes(e));
-    return [one(folk.legend, !missing.length, missing, folk.id === 'wild' ? 'All four' : 'All three')];
+    return [one(folk.legend, !missing.length, missing, folk.id === 'wild' ? 'All 4' : 'All 3')];
   }
   if (folk.id !== 'wild' && def.elements.length) {
     const own = def.elements[0]!, next = (tier: number) => (Object.keys(DEFENDERS) as DefenderId[]).filter((k) => DEFENDERS[k].tier === tier && DEFENDERS[k].elements.length === 1 && DEFENDERS[k].elements[0] === own);
@@ -235,21 +235,21 @@ export function growthsOf(s: Pick<SiegeState, 'elements'> & { folk?: FolkId | nu
 /** Why a bramble can't go on a tile, or null. */
 export function plantBlocker(s: SiegeState, cell: number): string | null {
   const f = fieldNow(s);
-  if (cell < 0 || cell >= f.cells) return 'Choose a spot in the garden';
-  if (f.entries.includes(cell)) return 'Pests come in there: leave the gap open';
-  if (f.exits.includes(cell)) return 'That leads to the bed: leave it open';
+  if (cell < 0 || cell >= f.cells) return 'Pick a tile in the garden';
+  if (f.entries.includes(cell)) return 'Pests enter here, so it has to stay open';
+  if (f.exits.includes(cell)) return 'This is the exit, so it has to stay open';
   const t = f.terrain[cell];
   // Refusals on the ground say what it does, since tapping it is how a player asks.
-  if (t === 'rock') return 'Rock: nothing grows on it, and nothing walks through it';
-  if (t === 'pond') return 'The pond: frogs and their kin beside it strike harder';
-  if (t === 'mud') return 'Mud slows walking pests, but nothing takes root in it';
-  if (t === 'hole') return 'A rabbit hole: a pest that steps on it comes up out of its partner';
-  if (s.placed.some((p) => p.cell === cell)) return 'Something is already there';
+  if (t === 'rock') return 'You can\'t plant on rock';
+  if (t === 'pond') return 'You can\'t plant in a pond, but water defenders next to it deal 1.5× damage';
+  if (t === 'mud') return 'You can\'t plant in mud. It slows ground pests';
+  if (t === 'hole') return 'You can\'t plant on a rabbit hole. Pests that step on it come out of its partner';
+  if (s.placed.some((p) => p.cell === cell)) return 'There\'s already something there';
   const cost = costOf('bramble');
   if (s.coins < cost) return `A bramble costs ${coins(cost)}`;
   const blocked = blockedBy(s.placed);
   blocked.add(cell);
-  if (!walksOf(f, blocked)) return f.entries.length > 1 ? 'That would close a way to the bed' : 'That would close the way to the bed';
+  if (!walksOf(f, blocked)) return f.entries.length > 1 ? 'That would block one of the paths completely' : 'That would block the path completely';
   return null;
 }
 
@@ -314,11 +314,11 @@ function coins(n: number) { return `${n} ${n === 1 ? 'coin' : 'coins'}`; }
 
 export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
   if (a.type === 'playon') {
-    if (prev.phase !== 'won') return refuse(prev, 'Only a season you\'ve won goes on');
+    if (prev.phase !== 'won') return refuse(prev, 'You can only keep playing after a win');
     const s: SiegeState = { ...structuredClone(prev), phase: 'build', endless: true, wave: SEASON_WAVES + 1 };
     return { state: s, ok: true };
   }
-  if (prev.phase !== 'build') return refuse(prev, 'The season is over');
+  if (prev.phase !== 'build') return refuse(prev, 'This game is over');
   const s: SiegeState = structuredClone(prev);
   switch (a.type) {
     case 'plant': {
@@ -329,7 +329,7 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
       const id = s.nextId++;
       s.placed.push({ id, kind: 'bramble', cell: a.cell, level: 0, spent: cost });
       if (!a.into || a.into === 'bramble') return { state: s, ok: true };
-      if (s.coins < costOf(a.into, 0, s)) return refuse(prev, `That costs ${coins(cost + costOf(a.into, 0, s))}`);
+      if (s.coins < costOf(a.into, 0, s)) return refuse(prev, `Not enough coins: that costs ${coins(cost + costOf(a.into, 0, s))}`);
       const grown = actSiege(s, { type: 'grow', id, into: a.into });
       return grown.ok ? grown : refuse(prev, grown.reason!);
     }
@@ -349,7 +349,7 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
     }
     case 'swap': {
       if (!s.offer) return refuse(prev, 'Nothing is on offer');
-      if (s.swaps < 1) return refuse(prev, 'You\'ve already swapped once this season');
+      if (s.swaps < 1) return refuse(prev, 'You\'ve already swapped once this game');
       s.swaps--;
       s.offer = offerFor(s);
       return { state: s, ok: true };
@@ -358,11 +358,11 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
       const p = s.placed.find((x) => x.id === a.id);
       if (!p) return refuse(prev, 'Nothing there');
       const g = growthsOf(s, p).find((x) => x.into === a.into);
-      if (!g) return refuse(prev, p.level < maxLevel(p.kind) ? `Upgrade it to its best first` : `A ${DEFENDERS[p.kind].name.toLowerCase()} can't grow into that`);
-      if (g.taken) return refuse(prev, `There's room for only one ${DEFENDERS[a.into].name.toLowerCase()} in a garden`);
+      if (!g) return refuse(prev, p.level < maxLevel(p.kind) ? 'Upgrade it to level 3 first' : `A ${DEFENDERS[p.kind].name.toLowerCase()} can't grow into that`);
+      if (g.taken) return refuse(prev, `You can only have one ${DEFENDERS[a.into].name}`);
       if (!g.open) return refuse(prev, g.lock === '2 branches' ? 'Unlock a second branch first' : `Unlock ${g.needs.map((e) => BRANCHES[e].name.toLowerCase()).join(' and ')} first`);
       const cost = costOf(a.into, 0, s);
-      if (s.coins < cost) return refuse(prev, `That costs ${coins(cost)}`);
+      if (s.coins < cost) return refuse(prev, `Not enough coins: that costs ${coins(cost)}`);
       s.coins -= cost;
       p.kind = a.into;
       p.level = 0;
@@ -373,9 +373,9 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
     case 'upgrade': {
       const p = s.placed.find((x) => x.id === a.id);
       if (!p) return refuse(prev, 'Nothing there');
-      if (p.level >= maxLevel(p.kind)) return refuse(prev, DEFENDERS[p.kind].tier === 0 ? 'Grow it into a defender instead' : 'Already at its best');
+      if (p.level >= maxLevel(p.kind)) return refuse(prev, DEFENDERS[p.kind].tier === 0 ? 'Brambles don\'t level up. Grow it into a defender instead' : 'Already at max level');
       const cost = costOf(p.kind, p.level + 1, s);
-      if (s.coins < cost) return refuse(prev, `That costs ${coins(cost)}`);
+      if (s.coins < cost) return refuse(prev, `Not enough coins: that costs ${coins(cost)}`);
       s.coins -= cost;
       p.level++;
       p.spent += cost;
@@ -391,23 +391,23 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
     case 'improve': {
       if (!SHED_IDS.includes(a.item)) return refuse(prev, 'No such improvement');
       const price = improvePrice(s, a.item);
-      if (price === null) return refuse(prev, `The ${SHED[a.item].name.toLowerCase()} is as good as it gets`);
-      if (s.coins < price) return refuse(prev, `That costs ${coins(price)}`);
+      if (price === null) return refuse(prev, `${SHED[a.item].name} is already at max level`);
+      if (s.coins < price) return refuse(prev, `Not enough coins: that costs ${coins(price)}`);
       s.coins -= price;
       s.shed[a.item]++;
       return { state: s, ok: true };
     }
     case 'folk': {
       const f = FOLK[a.folk];
-      if (!f) return refuse(prev, 'No such folk');
-      if (s.elements.length) return refuse(prev, `${folkOf(s).name} already defends this garden`);
+      if (!f) return refuse(prev, 'No such team');
+      if (s.elements.length) return refuse(prev, `${folkOf(s).name} is already your team`);
       if (f.keeper && f.keeper !== s.keeper?.kind) return refuse(prev, `Only ${KEEPERS[f.keeper].name} leads ${f.name}`);
       s.folk = a.folk;
       return { state: s, ok: true };
     }
     case 'graft': {
       const g = graftById(a.graft);
-      if (!g) return refuse(prev, 'No such graft');
+      if (!g) return refuse(prev, 'No such upgrade');
       const why = graftBlocker(s, g);
       if (why) return refuse(prev, why);
       s.coins -= graftPrice(s, g.tier);
@@ -418,7 +418,7 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
       const p = s.placed.find((x) => x.id === a.id), to = s.placed.find((x) => x.cell === a.cell);
       if (!p || folkOf(s).id !== 'flock' || !DEFENDERS[p.kind].elements.length) return refuse(prev, 'Only the Flock\'s birds can move');
       if (to === p) return refuse(prev, 'It\'s already there');
-      if (!to || to.kind !== 'bramble') return refuse(prev, 'Birds fly to a bramble');
+      if (!to || to.kind !== 'bramble') return refuse(prev, 'Birds can only move to a bramble');
       to.cell = p.cell; p.cell = a.cell; p.moved = true;
       return { state: s, ok: true };
     }
@@ -433,14 +433,14 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
       if (!folkOf(s).branches.includes(a.element)) return refuse(prev, `${BRANCHES[a.element].name} isn't one of ${folkOf(s).name.replace('The', 'the')}'s ${folkOf(s).words}`);
       if (s.elements.includes(a.element)) return refuse(prev, 'Already unlocked');
       const price = unlockPrice(s)!;
-      if (s.coins < price) return refuse(prev, `Your next ${folkOf(s).word} costs ${coins(price)}`);
+      if (s.coins < price) return refuse(prev, `Not enough coins: your next ${folkOf(s).word} costs ${coins(price)}`);
       s.coins -= price;
       s.elements.push(a.element);
       return { state: s, ok: true };
     }
     case 'keeper': {
       if (!KEEPERS[a.kind]) return refuse(prev, 'No such keeper');
-      if (s.keeper) return refuse(prev, `${KEEPERS[s.keeper.kind].name} is keeping this garden`);
+      if (s.keeper) return refuse(prev, `${KEEPERS[s.keeper.kind].name} is already your keeper`);
       s.keeper = keeperFor(s, a.kind);
       return { state: s, ok: true };
     }
@@ -457,7 +457,7 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
       return { state: s, ok: true };
     }
     case 'wave': {
-      if (prev.offer) return refuse(prev, 'Pick a gift first');
+      if (prev.offer) return refuse(prev, 'Choose a gift first');
       const { state, records } = finishWave(prev, runWave(startWave(prev), a.moves));
       return { state, ok: true, records };
     }

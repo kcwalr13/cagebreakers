@@ -31,12 +31,12 @@ const open = (w: number, h: number, entry: number, exit: number) =>
 export const MAPS: readonly MapDef[] = [
   {
     id: 'kitchen', name: 'The Kitchen Garden', shape: 'square', strength: 1, startCoins: 40,
-    blurb: 'An open lawn: the maze is all yours.',
+    blurb: 'An open lawn with nothing in the way. A good place to start.',
     rows: open(11, 14, 5, 5),
   },
   {
     id: 'rockery', name: 'The Rockery', shape: 'square', strength: 0.95, startCoins: 40,
-    blurb: 'Ridges of rock make a maze already half built. Finish it, and mind the two gates.',
+    blurb: 'Rows of rock already make part of a maze. There are two exits to cover.',
     rows: [
       '......v.....',
       '............',
@@ -58,7 +58,7 @@ export const MAPS: readonly MapDef[] = [
   },
   {
     id: 'meadow', name: 'Bee Meadow', shape: 'hex', strength: 0.96, startCoins: 40,
-    blurb: 'Hexagons: six ways out of every tile, so walls take more thought.',
+    blurb: 'Hexagon tiles. Each tile touches six others, so walls work a little differently.',
     rows: [
       '.....v.....',
       '...........',
@@ -80,7 +80,7 @@ export const MAPS: readonly MapDef[] = [
   },
   {
     id: 'twogates', name: 'Two Gates', shape: 'square', strength: 0.72, startCoins: 45,
-    blurb: 'Two gaps in the hedge. Pests take turns, so the maze must catch both.',
+    blurb: 'Two entrances. Pests take turns between them, so your maze needs to cover both.',
     rows: [
       '..v.......v..',
       '.............',
@@ -101,7 +101,7 @@ export const MAPS: readonly MapDef[] = [
   },
   {
     id: 'water', name: 'The Water Garden', shape: 'square', strength: 0.86, startCoins: 40,
-    blurb: 'Two ponds and their muddy edges. Frogs and their kin strike harder on the banks.',
+    blurb: 'Two ponds with mud around them. Water defenders next to a pond deal 1.5× damage.',
     rows: [
       '.....v......',
       '............',
@@ -124,7 +124,7 @@ export const MAPS: readonly MapDef[] = [
   },
   {
     id: 'warren', name: 'The Warren', shape: 'square', strength: 0.78, startCoins: 40,
-    blurb: 'Pests that step on a rabbit hole come up out of its partner. Steer them over the low ones to send them back up.',
+    blurb: 'Pests that step on a rabbit hole come out of its partner. Lead them to the lower holes to send them back to the top.',
     rows: [
       '......v.....',
       '............',
@@ -146,12 +146,12 @@ export const MAPS: readonly MapDef[] = [
   },
   {
     id: 'greatlawn', name: 'The Great Lawn', shape: 'square', strength: 0.86, startCoins: 50,
-    blurb: 'Sixteen squares by twenty-two. Pinch to look closer.',
+    blurb: 'A huge lawn, 16 by 22 tiles. Pinch to zoom in.',
     rows: open(16, 22, 7, 8).map((row, r) => (r === 6 || r === 15 ? row.slice(0, 4) + '+' + row.slice(5, 11) + '+' + row.slice(12) : row)),
   },
   {
     id: 'honeycomb', name: 'The Honeycomb', shape: 'hex', strength: 0.75, startCoins: 50,
-    blurb: 'A great field of hexagons, with rocks, a pond and a muddy patch.',
+    blurb: 'A huge hexagon map with rocks, a pond and mud.',
     rows: [
       '.......v.......',
       '...............',

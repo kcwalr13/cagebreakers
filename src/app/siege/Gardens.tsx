@@ -14,7 +14,7 @@ import { loadSiege, siegeBook, siegeMedals, startSiege } from './state';
 /** What sets a garden apart, in a few words. */
 function factsOf(m: MapDef): string[] {
   const f = fieldOf(m), has = (t: string) => f.terrain.includes(t as never);
-  return [`${f.w}×${f.h} ${m.shape === 'hex' ? 'hexagons' : 'squares'}`, f.entries.length > 1 && `${f.entries.length} gaps`, f.exits.length > 1 && `${f.exits.length} gates`, has('rock') && 'Rock', has('pond') && 'Ponds', has('mud') && 'Mud',
+  return [`${f.w}×${f.h} ${m.shape === 'hex' ? 'hexagons' : 'squares'}`, f.entries.length > 1 && `${f.entries.length} entrances`, f.exits.length > 1 && `${f.exits.length} exits`, has('rock') && 'Rock', has('pond') && 'Ponds', has('mud') && 'Mud',
     has('rich') && 'Rich soil', has('hole') && 'Rabbit holes'].filter((x): x is string => !!x);
 }
 
@@ -66,7 +66,7 @@ export function SiegeGarden({ map }: { map: string }) {
         <GardenPicture map={g} width={116} />
         <div><p>{g.blurb}</p><span class="gs-facts">{factsOf(g).map((x) => <span key={x}>{x}</span>)}</span></div>
       </div>}
-      <div class="gs-levels" role="radiogroup" aria-label="Level">
+      <div class="gs-levels" role="radiogroup" aria-label="Difficulty">
         {SKILL_IDS.map((id) => {
           const k = SKILLS[id], mk = marks[id];
           return (
@@ -78,8 +78,8 @@ export function SiegeGarden({ map }: { map: string }) {
           );
         })}
       </div>
-      {sure ? <p class="warn-text">You have a season going in {theGarden(mapById(going!.map).name)}, at wave {going!.wave}. Starting this one gives it up.</p> : null}
-      <button class={`btn primary wide${sure ? ' danger' : ''}`} onClick={go}>{sure ? 'Give it up and start' : `Start: ${SEASON_WAVES} waves`}</button>
+      {sure ? <p class="warn-text">You have a game in progress in {theGarden(mapById(going!.map).name)}, on wave {going!.wave}. Starting a new one will erase it.</p> : null}
+      <button class={`btn primary wide${sure ? ' danger' : ''}`} onClick={go}>{sure ? 'Erase it and start' : `Start (${SEASON_WAVES} waves)`}</button>
     </>
   );
 }

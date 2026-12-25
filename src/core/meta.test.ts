@@ -105,7 +105,7 @@ describe('tools', () => {
 
   it('refuse tools you are not carrying', () => {
     const s = { ...newRun('CARRYQ'), gold: 50 };
-    expect(act(s, { type: 'quill' }).reason).toMatch(/aren't carrying Extra/);
+    expect(act(s, { type: 'quill' }).reason).toMatch(/didn't bring Extra/);
   });
 
   it('the Quill draws one extra number, keeping a perfect round possible', () => {
@@ -133,7 +133,7 @@ describe('tools', () => {
 
   it('the Inkwell refills a drop, never past the start', () => {
     const s = newRun('INKWEL', { setup: all });
-    expect(act(s, { type: 'inkwell' }).reason).toMatch(/already full/);
+    expect(act(s, { type: 'inkwell' }).reason).toMatch(/already have all your water/);
     const r = act({ ...s, ink: 1 }, { type: 'inkwell' });
     expect(r.state.ink).toBe(2);
   });
@@ -207,7 +207,7 @@ describe('the scriptorium', () => {
     expect(r.ok).toBe(true);
     p = r.profile;
     expect(p.leaf).toBe(200 - ITEMS.find((i) => i.id === 'quill')!.price);
-    expect(buy(p, 'quill').reason).toBe('Already yours');
+    expect(buy(p, 'quill').reason).toBe('You already own this');
     expect(ownedTools(p)).toEqual([...BASE_TOOLS, 'quill']);
     // A new tool goes into the satchel while there's room; it holds three until the Second Strap.
     expect(p.satchel).toEqual([...BASE_TOOLS, 'quill']);
@@ -239,6 +239,6 @@ describe('the scriptorium', () => {
     // Retired tools drop out of a saved satchel; an empty one falls back to the base tools.
     expect(migrateProfile({ v: 1, satchel: ['redraw', 'quill', 'blotter'] }).satchel).toEqual(['quill']);
     expect(migrateProfile({ v: 1, satchel: ['redraw', 'blotter'] }).satchel).toEqual(BASE_TOOLS);
-    expect(say({ kind: 'corners-min', min: 14 }, pageOf('ANYPGE'))).toBe('The four corners add to 14 or more');
+    expect(say({ kind: 'corners-min', min: 14 }, pageOf('ANYPGE'))).toBe('The four corners add up to 14 or more');
   });
 });

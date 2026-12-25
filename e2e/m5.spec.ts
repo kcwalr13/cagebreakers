@@ -17,7 +17,7 @@ async function settled(p: PWPage) {
 
 test('the Daily Page is the same page for everyone today, kept apart from your own run', async ({ page: p }, info) => {
   await fresh(p);
-  await expect(p.locator('.daily-card')).toContainText('The same for everyone today');
+  await expect(p.locator('.daily-card')).toContainText('Four new puzzles every day');
   await expect(p.locator('.daily-size')).toHaveCount(4);
   await p.screenshot({ path: info.outputPath('m5-01-title.png') });
   // Start your own run first, so the daily must not replace it.
@@ -91,7 +91,7 @@ test('a save code moves everything to another phone', async ({ page: p, context 
   // A new phone: nothing saved.
   await p.evaluate(() => localStorage.clear());
   await p.goto('./?test&nosw&screen=title');
-  await expect(p.getByRole('button', { name: /Keep growing/ })).toHaveCount(0);
+  await expect(p.getByRole('button', { name: /^Continue/ })).toHaveCount(0);
   await p.getByRole('button', { name: 'Menu' }).click();
   await p.getByRole('button', { name: 'Move to another phone' }).click();
   await p.getByRole('textbox', { name: 'Save code to load' }).fill('CB1Zgarbage');
@@ -101,8 +101,8 @@ test('a save code moves everything to another phone', async ({ page: p, context 
   await p.getByRole('button', { name: /Load it/ }).click();
   await p.waitForLoadState('load');
   await p.waitForFunction(() => !!(window as Any).__run);
-  await expect(p.getByRole('button', { name: /Keep growing/ })).toBeVisible();
-  await expect(p.getByRole('button', { name: /Keep growing/ })).toContainText(new RegExp(`week ${before.round} of 6`, 'i'));
+  await expect(p.getByRole('button', { name: /^Continue/ })).toBeVisible();
+  await expect(p.getByRole('button', { name: /^Continue/ })).toContainText(new RegExp(`week ${before.round} of 6`, 'i'));
   const after = await p.evaluate(() => JSON.parse(localStorage.getItem('cagebreakers.run')!)) as { seed: string };
   expect(after.seed).toBe(before.seed);
 });

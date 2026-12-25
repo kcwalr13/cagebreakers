@@ -39,6 +39,6 @@ test('a run can be started and played with the network off', async ({ page, cont
   // Equal numbers stack, so count every number in every stack.
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.hand-slot')].reduce((n, el) => n + Number((el as HTMLElement).dataset.count ?? 1), 0))).toBe(4);
   await page.locator('.hand-slot').first().click();
-  await expect(page.locator('.status')).toContainText(/Bright squares take the \d/);
+  await expect(page.locator('.status')).toContainText(/Tap a bright square to plant the \d/);
   await context.setOffline(false);
 });

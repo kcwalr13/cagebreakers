@@ -173,21 +173,21 @@ export function statsOf(g: Garden, p: Standing, byCell = cellsOf(g), lifters = l
   if (p.kind === 'hive') return st;
   if (p.kind === 'bramble') {
     st.harm = SHED_EFFECT.thorns[g.shed.thorns]!;
-    if (g.shed.thorns) bonuses.push({ label: 'Sharp thorns', value: `+${st.harm - 1}` });
-    if (has('barbs')) { st.harm += GIFT.barbs; st.pierce = true; bonuses.push({ label: 'Barbs', value: `+${GIFT.barbs}` }); }
-    if (has('hawthorn')) { st.harm += GIFT.hawthorn; st.air = 'yes'; bonuses.push({ label: 'Hawthorn', value: `+${GIFT.hawthorn}` }); }
+    if (g.shed.thorns) bonuses.push({ label: 'Sharp thorns', value: `+${st.harm - 1} damage` });
+    if (has('barbs')) { st.harm += GIFT.barbs; st.pierce = true; bonuses.push({ label: 'Barbs', value: `+${GIFT.barbs} damage` }); }
+    if (has('hawthorn')) { st.harm += GIFT.hawthorn; st.air = 'yes'; bonuses.push({ label: 'Tall brambles', value: `+${GIFT.hawthorn} damage` }); }
     if (has('tangle')) { st.slow = GIFT.tangle.slow; st.slowFor = GIFT.tangle.slowFor; }
     // Only the best of those near a bramble rouses it.
     let rouse = 0, by = '';
     for (const q of lifters) { const r = q.st.rouses; if (r && r.harm > rouse && near(f, q.cell, p.cell) <= r.range) { rouse = r.harm; by = DEFENDERS[q.kind].name; } }
-    if (rouse) { st.harm += rouse; st.pierce = true; bonuses.push({ label: by, value: `+${rouse}` }); }
+    if (rouse) { st.harm += rouse; st.pierce = true; bonuses.push({ label: by, value: `+${rouse} damage` }); }
     return st;
   }
   const own = def.elements;
   let mult = folk.harm;
-  const more = (label: string, by: number) => { mult *= by; bonuses.push({ label, value: pct(by - 1) }); };
+  const more = (label: string, by: number) => { mult *= by; bonuses.push({ label, value: `${pct(by - 1)} damage` }); };
   if (g.shed.can) more('Watering can', SHED_EFFECT.harm[g.shed.can]!);
-  if (own.includes('water') && f.nbrs[p.cell]!.some((n) => f.terrain[n] === 'pond')) more('By the pond', SIEGE.pondBoost);
+  if (own.includes('water') && f.nbrs[p.cell]!.some((n) => f.terrain[n] === 'pond')) more('Next to a pond', SIEGE.pondBoost);
   // The folk's own rule.
   st.companions = companionsOf(g, p.kind, p.cell, byCell);
   if (st.companions.length) more('Companions', 1 + st.companions.length * SIEGE.companion * (has('companions') ? GIFT.companions : 1));
@@ -199,18 +199,18 @@ export function statsOf(g: Garden, p: Standing, byCell = cellsOf(g), lifters = l
   if (folk.id === 'flock' && p.moved && has('thermals')) more('Thermals', GIFT.thermals);
   if (has('whetstone') && own.includes('earth')) more('Whetstone', GIFT.whetstone);
   if (has('wildflowers') && p.level === 0) more('Wildflowers', GIFT.wildflowers);
-  if (has('pruning') && p.level === def.levels.length - 1) more('Hard pruning', GIFT.pruning);
-  if (has('purestrain') && g.elements.length === 1) more('Pure strain', GIFT.purestrain);
-  if (has('vigour') && own.length >= 2) more('Hybrid vigour', GIFT.vigour);
-  if (has('oldhands') && p.stopped) more('Old hands', 1 + Math.min(GIFT.oldhands.most, p.stopped * GIFT.oldhands.each));
-  if (st.keen && p.stopped) more(p.kind === 'pitcher' ? 'Well fed' : 'Digest', 1 + Math.min(st.keen.most, p.stopped * st.keen.each));
+  if (has('pruning') && p.level === def.levels.length - 1) more('Full grown', GIFT.pruning);
+  if (has('purestrain') && g.elements.length === 1) more('Specialist', GIFT.purestrain);
+  if (has('vigour') && own.length >= 2) more('Hybrid vigor', GIFT.vigour);
+  if (has('oldhands') && p.stopped) more('Experience', 1 + Math.min(GIFT.oldhands.most, p.stopped * GIFT.oldhands.each));
+  if (st.keen && p.stopped) more(p.kind === 'pitcher' ? 'Pests defeated' : 'Digest', 1 + Math.min(st.keen.most, p.stopped * st.keen.each));
   if (st.hoard && g.coins) more('Winter store', 1 + Math.min(st.hoard.most, Math.floor(g.coins / 10) * st.hoard.each));
 
-  const reach = (label: string, by: number) => { st.range += by; bonuses.push({ label, value: `+${round(by)} reach` }); };
+  const reach = (label: string, by: number) => { st.range += by; bonuses.push({ label, value: `+${round(by)} range` }); };
   if (f.terrain[p.cell] === 'rich') reach('Rich soil', SIEGE.richReach);
   if (has('mulch')) reach('Mulch', GIFT.mulch);
   if (has('tailwind') && own.includes('air')) reach('Tailwind', GIFT.tailwind);
-  if (dark) reach('In the dark', RULE.night.reach * dark);
+  if (dark) reach('Night', RULE.night.reach * dark);
 
   // Only the best song or light of each kind lifts a defender, and never its own; with Harmony, the rest add half of theirs.
   const lift = (kind: 'heartens' | 'stretches' | 'hastens') => {
@@ -222,14 +222,14 @@ export function statsOf(g: Garden, p: Standing, byCell = cellsOf(g), lifters = l
   const hearten = lift('heartens'), stretch = lift('stretches'), hasten = lift('hastens');
   if (hearten) more(hearten.label, 1 + hearten.by);
   if (stretch) reach(stretch.label, stretch.by);
-  if (hasten) { st.every /= 1 + hasten.by; bonuses.push({ label: hasten.label, value: `${pct(hasten.by)} pace` }); }
-  if (has('heatwave') && own.includes('sun')) { st.every /= GIFT.heatwave; bonuses.push({ label: 'Heat wave', value: `${pct(GIFT.heatwave - 1)} pace` }); }
+  if (hasten) { st.every /= 1 + hasten.by; bonuses.push({ label: hasten.label, value: `${pct(hasten.by)} attack speed` }); }
+  if (has('heatwave') && own.includes('sun')) { st.every /= GIFT.heatwave; bonuses.push({ label: 'Heat wave', value: `${pct(GIFT.heatwave - 1)} attack speed` }); }
   st.harm *= mult;
   if (st.patch) st.patch = { ...st.patch, harm: st.patch.harm * mult };
 
   if (has('spring') && own.includes('water')) {
     st.slow = Math.min(st.slow, GIFT.spring.slow); st.slowFor = Math.max(st.slowFor, GIFT.spring.slowFor);
-    bonuses.push({ label: 'Cold spring', value: 'slows' });
+    bonuses.push({ label: 'Cold spring', value: `slows ${Math.round((1 - GIFT.spring.slow) * 100)}%` });
   }
   return st;
 }

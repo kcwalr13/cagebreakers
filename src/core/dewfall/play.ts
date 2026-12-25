@@ -136,7 +136,7 @@ export function lanternSquare(p: Puzzle, a: Attempt): number {
 }
 
 export function actDew(p: Puzzle, prev: Attempt, act: DewAction): DewResult {
-  if (prev.solved) return refuse(prev, 'This one is solved');
+  if (prev.solved) return refuse(prev, 'You\'ve already solved this one');
   const a: Attempt = { ...prev, marks: prev.marks.slice(), lit: prev.lit.slice() };
   const b = puzzleBoard(p);
   switch (act.type) {
@@ -146,21 +146,21 @@ export function actDew(p: Puzzle, prev: Attempt, act: DewAction): DewResult {
     }
     case 'fill': {
       const want = p[act.axis][act.index];
-      if (want === null || want === undefined) return refuse(prev, 'That count is hidden in the mist');
+      if (want === null || want === undefined) return refuse(prev, 'That number is hidden by mist');
       const cells = act.axis === 'rows' ? rowCells(b, act.index) : colCells(b, act.index);
       const shown = shownMarks(p, a);
       const t = cells.filter((c) => shown[c] === TRAIL).length;
       const open = cells.filter((c) => shown[c] === UNKNOWN);
       const line = act.axis === 'rows' ? 'row' : 'column';
-      if (!open.length) return refuse(prev, `That ${line} is all marked`);
+      if (!open.length) return refuse(prev, `That ${line} is already filled in`);
       if (t === want) for (const c of open) a.marks[c] = CLEAR;
       else if (t + open.length === want) for (const c of open) a.marks[c] = TRAIL;
-      else return refuse(prev, `That ${line} isn't settled yet: ${want - t} more trail ${want - t === 1 ? 'square' : 'squares'} among ${open.length}`);
+      else return refuse(prev, `Not enough clues to fill that ${line} yet. It needs ${want - t} more trail ${want - t === 1 ? 'square' : 'squares'}, with ${open.length} still open`);
       break;
     }
     case 'lantern': {
       const c = lanternSquare(p, a);
-      if (c < 0) return refuse(prev, 'Nothing left to light');
+      if (c < 0) return refuse(prev, 'There\'s nothing left to reveal');
       a.lit.push(c);
       a.marks[c] = UNKNOWN;
       a.solved = isSolved(p, a);

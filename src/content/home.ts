@@ -97,18 +97,18 @@ export const HOME_ITEMS: readonly HomeItem[] = [
   { id: 'bird-house', kind: 'ornament', name: 'Bird house', price: 15, max: 1, text: 'For the robins.' },
   { id: 'frog', kind: 'ornament', name: 'Stone frog', price: 12, max: 1, text: 'He watches the beds.' },
   { id: 'lantern', kind: 'ornament', name: 'Lantern', price: 18, max: 1, text: 'For evenings in the garden.' },
-  { id: 'scarecrow', kind: 'ornament', name: 'Scarecrow', price: 20, max: 1, text: 'Keeps the crows honest.' },
+  { id: 'scarecrow', kind: 'ornament', name: 'Scarecrow', price: 20, max: 1, text: 'Keeps the crows away.' },
   { id: 'bench', kind: 'ornament', name: 'Bench', price: 25, max: 1, text: 'A seat to admire the view.' },
   { id: 'butterflies', kind: 'ornament', name: 'Butterfly bush', price: 25, max: 1, text: 'It fills with butterflies.' },
-  { id: 'sundial', kind: 'ornament', name: 'Sundial', price: 30, max: 1, text: 'It only counts the sunny hours.' },
+  { id: 'sundial', kind: 'ornament', name: 'Sundial', price: 30, max: 1, text: 'Tells the time when it\'s sunny.' },
   { id: 'beehive', kind: 'ornament', name: 'Beehive', price: 30, max: 1, text: 'Busy all summer.' },
   { id: 'mushroom-house', kind: 'ornament', name: 'Toadstool house', price: 30, max: 1, text: 'Someone small lives here.' },
-  { id: 'fruit-tree', kind: 'ornament', name: 'Fruit tree', price: 35, max: 1, text: 'Apples in the autumn.' },
+  { id: 'fruit-tree', kind: 'ornament', name: 'Fruit tree', price: 35, max: 1, text: 'Apples in the fall.' },
   { id: 'bonsai', kind: 'ornament', name: 'Bonsai', price: 35, max: 1, text: 'A patient little tree.' },
   { id: 'swing', kind: 'ornament', name: 'Tree swing', price: 40, max: 1, text: 'Higher!' },
   { id: 'well', kind: 'ornament', name: 'Wishing well', price: 45, max: 1, text: 'Make a wish.' },
   { id: 'fountain', kind: 'ornament', name: 'Fountain', price: 50, max: 1, text: 'The sound of water.' },
-  { id: 'bridge', kind: 'ornament', name: 'Little bridge', price: 50, max: 1, text: 'Over a stream only you can see.' },
+  { id: 'bridge', kind: 'ornament', name: 'Little bridge', price: 50, max: 1, text: 'A small wooden bridge.' },
 ];
 export const homeItem = (id: HomeItemId): HomeItem => HOME_ITEMS.find((i) => i.id === id)!;
 
