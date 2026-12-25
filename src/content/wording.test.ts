@@ -8,7 +8,7 @@ import { parseSync } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { isNight, strikeOf } from '../core/siege/stats';
 import { KEEPERS } from './keepers';
-import { DEFENDERS, type DefenderId, GIFTS, PESTS, SHED, SKILLS } from './siege';
+import { DEFENDERS, type DefenderId, GIFTS, PESTS, SHED, SIEGE, SKILLS } from './siege';
 import { FOLK, GRAFTS, RULE } from './siege-folk';
 import { MAPS } from './siege-maps';
 import { effectsOf, targetsWord } from './siege-text';
@@ -91,6 +91,8 @@ describe('wording', () => {
       if (x.set?.auraHarm) says(x.text, `+${x.set.auraHarm * 100}% damage`);
       if (x.set?.big) says(x.text, `${x.set.big}× damage to giants and bosses`);
     }
+    says(PESTS.grasshopper.text, `up to ${SIEGE.leaps} times`); says(PESTS.caterpillar.tip, `for ${SIEGE.takeOff}s`); expect(SIEGE.crossing).toBe(0.5); for (const k of ['moth', 'mole'] as const) says(PESTS[k].text, 'half speed');
+    says(MAPS.find((m) => m.id === 'water')!.blurb, `+${(SIEGE.pondBoost - 1) * 100}% damage`); const lawn = MAPS.find((m) => m.id === 'greatlawn')!; says(lawn.blurb, `${lawn.rows[0]!.length} by ${lawn.rows.length}`);
     const w = PESTS.wasp.stings!, a = PESTS.beetle.armour, sh = PESTS.shieldbug.shields!;
     says(PESTS.wasp.text, `${w.seconds}s`); says(PESTS.beetle.text, a); says(PESTS.shieldbug.text, `+${sh.armour}`); says(PESTS.aphids.text, PESTS.aphids.child!.count);
     for (const s of Object.values(SKILLS)) says(s.rules.join(), s.seedlings, ...(s.strength !== 1 ? [`${Math.round(Math.abs(s.strength - 1) * 100)}%`] : []), ...(s.giantsFrom ? [`wave ${s.giantsFrom}`] : []));

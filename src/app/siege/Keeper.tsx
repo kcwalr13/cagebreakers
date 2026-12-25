@@ -155,7 +155,7 @@ export function SiegeKeeper() {
       <div class="sheet-head"><h2>{me.name} the {me.animal}</h2><button class="icon-btn" onClick={() => (sheet.value = null)} aria-label="Close"><Icon name="close" /></button></div>
       <div class={`gs-piece k-${k.kind}`}><span class="gs-keeper-art big"><Portrait id={k.kind} size={92} /></span>
         <div class="gs-keeper-now"><b>Level {level}</b><span class="gs-progress wide" role="img" aria-label={`${to} XP to level ${level + 1}`}><i style={{ width: `${Math.round(towardNext(k.learned) * 100)}%` }} /></span>
-          <small>{to} XP to level {level + 1}. {They(me)} gets XP when any pest is defeated, and more when it's within {KEEPER.learnRange} tiles.</small></div></div>
+          <small>{to} XP to level {level + 1}. {They(me)} gets XP when any pest is defeated, and more when it's within {KEEPER.learnRange} tiles.{level > KEEPER.levels.length ? ` ${They(me)} has every skill now, so each level adds ${pct(KEEPER.late - 1)} damage and health.` : ''}</small></div></div>
       {pair ? <><div class="section-label">Choose a skill</div><div class="gs-gifts in-sheet">{pair.map((x) => <SkillButton key={x.id} x={x} />)}</div></> : null}
       <KeeperStats k={me} t={t} />
       <p>{me.text} If {me.they} runs out of health, {me.they} rests for {KEEPER.rest} seconds.</p>

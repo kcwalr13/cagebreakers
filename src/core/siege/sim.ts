@@ -10,7 +10,7 @@ import { KEEPER, KEEPERS, type KeeperId, type Traits } from '../../content/keepe
 import { type Field, type Pt, type Route, airRoute, cellNear, cellOn, fieldOf, groundRoute, headingAt, hopOf, leapAt, lineFrom, pointAt, underAt, walksOf } from './field';
 import { type KeeperNow, levelOf, traitsOf } from './keeper';
 import { type Garden, type Standing, type Stats, cellsOf, liftersOf, statsOf } from './stats';
-import { type Coming, strengthAt, waveQueue } from './waves';
+import { type Coming, grownBy, strengthAt, waveQueue } from './waves';
 
 export interface Mob {
   id: number;
@@ -32,6 +32,8 @@ export interface Mob {
   slow: number;
   /** Can't be pushed again until this tick. */
   pushRest: number;
+  /** Sits on the ground until this tick, having just come out of another pest: it can't fly yet, and anything can strike it. */
+  lands: number;
   /** Stands still until this tick. */
   stunned: number;
   /** Can't be stunned again until this tick; times it's been pushed back. */
@@ -137,6 +139,8 @@ export interface Tally { wave: number; eaten: number; stopped: number; leaked: n
 
 export interface WaveSim {
   field: Field;
+  /** Tiles with something planted: what flies over or digs under them does it slowly. */
+  planted: ReadonlySet<number>;
   seed: string;
   skill: SkillId;
   gifts: readonly GiftId[];
@@ -202,7 +206,7 @@ export function newWaveSim(s: Siege & { placed: readonly (Standing & { aim?: Aim
   const ground = walks.map((walk) => groundRoute(f, walk));
   const byCell = cellsOf(s), lifters = liftersOf(s);
   return {
-    field: f, seed: s.seed, skill: s.skill, gifts: s.gifts, waves: [tally(s.wave)], until: untilOf(s.wave, s.endless), tick: 0, mobs: [],
+    field: f, planted: blocked, seed: s.seed, skill: s.skill, gifts: s.gifts, waves: [tally(s.wave)], until: untilOf(s.wave, s.endless), tick: 0, mobs: [],
     // Beehives never strike: they're no towers in a wave.
     towers: s.placed.filter((p) => p.kind !== 'hive').map((p) => ({
       id: p.id, kind: p.kind, level: p.level, cell: p.cell, at: f.mids[p.cell]!, aim: p.aim ?? DEFENDERS[p.kind].aim ?? 'first', stats: statsOf(s, p, byCell, lifters),
@@ -210,7 +214,7 @@ export function newWaveSim(s: Siege & { placed: readonly (Standing & { aim?: Aim
     })),
     patches: [],
     hero: heroOf(s, f), queue: waveQueue(s, s.wave), next: 0, ground, air: f.entries.map((_, e) => airRoute(f, e)),
-    hops: f.entries.map((_, e) => { const hop = hopOf(f, blocked, e); return hop ? groundRoute(f, hop) : ground[e]!; }),
+    hops: f.entries.map((_, e) => { const hop = hopOf(f, blocked, e, SIEGE.leaps); return hop ? groundRoute(f, hop) : ground[e]!; }),
     nextId: 1, eaten: 0, stopped: 0, leaked: 0, earned: 0, power: { acorns: 0, rain: 0 }, moves: [], events: [], done: false,
   };
 }
@@ -242,6 +246,19 @@ export function isUnder(w: WaveSim, m: Mob): boolean {
   if (how === 'digs') return m.d > 0.6 && (m.d - 0.6) % (SIEGE.dig.under + SIEGE.dig.up) < SIEGE.dig.under;
   return how === 'walks' && underAt(routeFor(w, m), m.d);
 }
+/** Whether a pest is in the air now: flying kinds, once they've taken off. */
+export const isAloft = (w: WaveSim, m: Mob): boolean => PESTS[m.kind].moves === 'flies' && m.lands <= w.tick;
+/** The tile a point is on. */
+const cellUnder = (f: Field, p: Pt): number => {
+  if (f.shape === 'hex') return cellNear(f, p) ?? -1;
+  const k = Math.floor(p.x), r = Math.floor(p.y);
+  return k >= 0 && k < f.w && r >= 0 && r < f.h ? f.cellAt(r, k) : -1;
+};
+/** Whether something planted is slowing a pest down as it goes over or under it. */
+export const isCrossing = (w: WaveSim, m: Mob, at: Pt = mobAt(w, m)): boolean => {
+  const how = PESTS[m.kind].moves;
+  return (how === 'flies' || how === 'digs') && w.planted.has(cellUnder(w.field, at));
+};
 /** Tiles left to the bed. */
 const left = (w: WaveSim, m: Mob) => routeFor(w, m).len - m.d;
 
@@ -256,11 +273,11 @@ export const isShielded = (w: WaveSim, m: Mob, pos: ReadonlyMap<Mob, Pt>): numbe
   return armour;
 };
 
-function spawn(w: WaveSim, kind: PestId, o: { wave: number; scale: number; entry: number; d: number; route?: Route | null; giant?: boolean }): Mob {
-  const hp = Math.max(1, Math.round(PESTS[kind].hp * o.scale * (o.giant ? SIEGE.giant.hp : 1) * 10) / 10);
+function spawn(w: WaveSim, kind: PestId, o: { wave: number; scale: number; entry: number; d: number; route?: Route | null; giant?: boolean; lands?: number }): Mob {
+  const hp = Math.max(1, Math.round(PESTS[kind].hp * grownBy(kind, o.scale) * (o.giant ? SIEGE.giant.hp : 1) * 10) / 10);
   const m: Mob = {
     id: w.nextId++, kind, hp, max: hp, wave: o.wave, scale: o.scale, giant: !!o.giant, entry: o.entry, route: o.route ?? null, d: o.d,
-    slowUntil: 0, slow: 1, pushRest: 0, pushes: 0, stunned: 0, stunRest: 0, venom: 0, venomUntil: 0, venomBy: null, venomMost: 0, mark: 0, markUntil: 0, held: false, born: w.tick, stung: w.tick, brooded: w.tick, broods: 0, hurt: -99,
+    slowUntil: 0, slow: 1, pushRest: 0, pushes: 0, lands: o.lands ?? 0, stunned: 0, stunRest: 0, venom: 0, venomUntil: 0, venomBy: null, venomMost: 0, mark: 0, markUntil: 0, held: false, born: w.tick, stung: w.tick, brooded: w.tick, broods: 0, hurt: -99,
   };
   w.mobs.push(m);
   return m;
@@ -315,7 +332,7 @@ export const callCharge = (w: WaveSim): number => (w.hero ? Math.min(1, 1 - (w.h
 /** One strike of the keeper's on one pest. */
 function heroHit(w: WaveSim, h: Hero, m: Mob, times: number, shield: number) {
   const t = h.t, pest = PESTS[m.kind], big = m.giant || !!pest.boss, before = m.hp;
-  const took = hurt(w, m, t.harm * times * (big ? t.big : 1) * (m.hp >= m.max ? t.fresh : 1) * (t.air === 2 && pest.moves === 'flies' ? 2 : 1), t.pierce > 0, shield);
+  const took = hurt(w, m, t.harm * times * (big ? t.big : 1) * (m.hp >= m.max ? t.fresh : 1) * (t.air === 2 && isAloft(w, m) ? 2 : 1), t.pierce > 0, shield);
   h.dealt += took;
   if (t.ends && m.hp > 0 && !pest.boss && m.hp < m.max * t.ends) m.hp = 0;
   if (t.slow < 1) slowTo(w, m, t.slow, t.slowFor);
@@ -376,7 +393,7 @@ function stepHero(w: WaveSim, h: Hero, pos: ReadonlyMap<Mob, Pt>, shieldOf: (m: 
   // Where to: the pest they're after, or where they were sent.
   let goal = h.post, near = 0;
   if (t.roams) {
-    const fits = (m: Mob) => m.hp > 0 && (t.air > 0 || PESTS[m.kind].moves !== 'flies') && far(pos.get(m)!, h.post) <= t.roams;
+    const fits = (m: Mob) => m.hp > 0 && (t.air > 0 || !isAloft(w, m)) && far(pos.get(m)!, h.post) <= t.roams;
     let prey: Mob | null = null;
     for (const m of pos.keys()) if (m.id === h.prey && fits(m)) prey = m;
     if (!prey) for (const m of pos.keys()) if (fits(m) && (!prey || m.hp > prey.hp)) prey = m;
@@ -425,13 +442,13 @@ function stepHero(w: WaveSim, h: Hero, pos: ReadonlyMap<Mob, Pt>, shieldOf: (m: 
 
   if (h.ready > w.tick) return;
   const inReach: Mob[] = [];
-  for (const [m, p] of pos) if (m.hp > 0 && (t.air > 0 || PESTS[m.kind].moves !== 'flies') && far(p, h.at) <= t.range) inReach.push(m);
+  for (const [m, p] of pos) if (m.hp > 0 && (t.air > 0 || !isAloft(w, m)) && far(p, h.at) <= t.range) inReach.push(m);
   if (!inReach.length) return;
   inReach.sort(me.strongest ? (a, b) => Number(b.id === h.prey) - Number(a.id === h.prey) || b.hp - a.hp || a.id - b.id : (a, b) => left(w, a) - left(w, b) || a.id - b.id);
   h.strikes++;
   const times = (t.settled > 1 && w.tick - h.still >= secs(KEEPER.settle) ? t.settled : 1) * (t.nth && h.strikes % t.nth === 0 ? t.nthTimes : 1);
   const struck = inReach.slice(0, t.targets), hit = new Set<Mob>(struck);
-  if (t.splash) for (const m of struck) for (const [o, p] of pos) if (o.hp > 0 && (t.air > 0 || PESTS[o.kind].moves !== 'flies') && far(p, pos.get(m)!) <= t.splash) hit.add(o);
+  if (t.splash) for (const m of struck) for (const [o, p] of pos) if (o.hp > 0 && (t.air > 0 || !isAloft(w, o)) && far(p, pos.get(m)!) <= t.splash) hit.add(o);
   const to = struck.map((m) => pos.get(m)!);
   h.face = Math.atan2(to[0]!.y - h.at.y, to[0]!.x - h.at.x);
   h.ready = w.tick + Math.max(1, secs(t.every));
@@ -473,7 +490,7 @@ export function moveNow(w: WaveSim, move: Move): boolean {
     if (isUnder(w, m)) continue;
     const p = mobAt(w, m);
     if (Math.hypot(p.x - move.at.x, p.y - move.at.y) > pw.radius) continue;
-    if (pw.harm) hurt(w, m, pw.harm * m.scale, true, 0);
+    if (pw.harm) hurt(w, m, pw.harm * grownBy(m.kind, m.scale), true, 0);
     if (pw.slow) slowTo(w, m, pw.slow, pw.slowFor!);
   }
   return true;
@@ -512,7 +529,7 @@ export function stepWave(w: WaveSim) {
     const harm = by ? (bramble ? st.harm + by.auraScratch : st.harm * (1 + by.auraHarm)) : st.harm, pierce = st.pierce || (bramble && !!by?.auraScratch);
     const range = st.range + (by && !bramble ? by.auraReach : 0), pace = bramble ? 1 : (1 + (by?.auraPace ?? 0)) * chorus;
     const inReach: Mob[] = [];
-    for (const [m, p] of pos) if (m.hp > 0 && (st.air !== 'no' || PESTS[m.kind].moves !== 'flies') && Math.hypot(p.x - t.at.x, p.y - t.at.y) <= range) inReach.push(m);
+    for (const [m, p] of pos) if (m.hp > 0 && (st.air !== 'no' || !isAloft(w, m)) && Math.hypot(p.x - t.at.x, p.y - t.at.y) <= range) inReach.push(m);
     if (!inReach.length) continue;
     if (st.targets < inReach.length) {
       inReach.sort(t.aim === 'strong' ? (a, b) => b.hp - a.hp || left(w, a) - left(w, b) || a.id - b.id
@@ -527,7 +544,7 @@ export function stepWave(w: WaveSim) {
     const all = harm * (1 + st.crowd * Math.min(10, inReach.length - 1)) * (st.nth && t.strikes % st.nth === 0 ? st.nthTimes : 1) * (1 + Math.min(st.rampMost, st.ramp * t.streak));
     let stops = 0;
     const strike = (m: Mob, keeps = 1) => {
-      const pest = PESTS[m.kind], fl = pest.moves === 'flies';
+      const pest = PESTS[m.kind], fl = isAloft(w, m);
       if (hit.has(m) || (fl && st.air === 'no')) return;
       hit.add(m);
       const before = m.hp;
@@ -587,14 +604,14 @@ export function stepWave(w: WaveSim) {
   if (w.patches.length) {
     w.patches = w.patches.filter((p) => p.until > w.tick);
     for (const c of w.patches) for (const [m, p] of pos) {
-      if (m.hp <= 0 || PESTS[m.kind].moves === 'flies' || Math.hypot(p.x - c.at.x, p.y - c.at.y) > c.radius) continue;
+      if (m.hp <= 0 || isAloft(w, m) || Math.hypot(p.x - c.at.x, p.y - c.at.y) > c.radius) continue;
       c.by.dealt += hurt(w, m, c.harm * SIEGE.tick, true, 0);
       if (m.hp <= 0) c.by.stopped++; else slowTo(w, m, c.slow, 0.3);
     }
   }
 
   const alive: Mob[] = [];
-  const born: { kind: PestId; m: Mob; d: number; route: Route | null }[] = [];
+  const born: { kind: PestId; m: Mob; d: number; route: Route | null; lands?: number }[] = [];
   for (const m of w.mobs) {
     const pest = PESTS[m.kind], route = routeFor(w, m);
     if (m.hp > 0 && m.venomUntil > w.tick) {
@@ -613,7 +630,7 @@ export function stepWave(w: WaveSim) {
       if (pest.child) {
         // What flies out of a pest that walked takes off from there, straight for the bed.
         const takesOff = PESTS[pest.child.kind].moves === 'flies' && pest.moves !== 'flies';
-        for (let i = 0; i < pest.child.count; i++) born.push({ kind: pest.child.kind, m, d: takesOff ? 0 : Math.max(0, m.d - 0.18 * i), route: takesOff ? lineFrom(w.field, at) : m.route });
+        for (let i = 0; i < pest.child.count; i++) born.push({ kind: pest.child.kind, m, d: takesOff ? 0 : Math.max(0, m.d - 0.18 * i), route: takesOff ? lineFrom(w.field, at) : m.route, ...(takesOff ? { lands: w.tick + secs(SIEGE.takeOff) } : {}) });
       }
       continue;
     }
@@ -621,8 +638,9 @@ export function stepWave(w: WaveSim) {
     const mud = here >= 0 && w.field.terrain[here] === 'mud' ? SIEGE.mudSlow : 1;
     let speed = pest.speed * skill.speed * (m.giant ? SIEGE.giant.speed : 1) * (m.slowUntil > w.tick ? m.slow : 1) * mud;
     if (pest.moves === 'flies' && w.gifts.includes('scarecrow')) speed *= GIFT.scarecrow;
+    if (isCrossing(w, m)) speed *= SIEGE.crossing;
     if (pest.rage && m.hp < m.max * pest.rage.below) speed *= pest.rage.speed;
-    if (m.held || m.stunned > w.tick) speed = 0;
+    if (m.held || m.stunned > w.tick || m.lands > w.tick) speed = 0;
     else if ((pest.moves === 'walks' || pest.moves === 'hops') && isUp(w, h) && !KEEPERS[h.kind].wings && Math.hypot(pointAt(route, m.d).x - h.at.x, pointAt(route, m.d).y - h.at.y) <= KEEPER.touch) speed *= h.t.bossHold;
     if (pest.stings && m.stunned <= w.tick && w.tick - m.stung >= secs(pest.stings.every)) {
       const at = pointAt(route, m.d);
@@ -651,7 +669,7 @@ export function stepWave(w: WaveSim) {
     alive.push(m);
   }
   w.mobs = alive;
-  for (const b of born) spawn(w, b.kind, { wave: b.m.wave, scale: b.m.scale, entry: b.m.entry, d: b.d, route: b.route });
+  for (const b of born) spawn(w, b.kind, { wave: b.m.wave, scale: b.m.scale, entry: b.m.entry, d: b.d, route: b.route, ...(b.lands ? { lands: b.lands } : {}) });
   w.tick++;
   if (w.next >= w.queue.length && !w.mobs.length) w.done = true;
 }

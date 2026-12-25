@@ -8,7 +8,7 @@ import {
 } from '../../content/siege';
 import { KEEPERS } from '../../content/keepers';
 import { BRANCHES } from '../../content/siege-folk';
-import { mapById } from '../../content/siege-maps';
+import { gardenOf, mapById } from '../../content/siege-maps';
 import { targetsWord } from '../../content/siege-text';
 import { levelOf } from '../../core/siege/keeper';
 import { type SiegeState, folkOf, siegeScore } from '../../core/siege/run';
@@ -117,7 +117,7 @@ function SeasonLine({ s }: { s: SiegeState }) {
 
 export function SeasonEnd({ s }: { s: SiegeState }) {
   const score = siegeScore(s), won = s.phase === 'won', map = mapById(s.map), skill = skillById(s.skill);
-  const mark = s.day ? null : siegeBook.value.marks[s.map]?.[s.skill], best = s.day ? siegeBook.value.days[s.day] ?? 0 : mark?.best ?? 0;
+  const mark = s.day ? null : siegeBook.value.marks[gardenOf(s.map).id]?.[s.skill], best = s.day ? siegeBook.value.days[s.day] ?? 0 : mark?.best ?? 0;
   const clean = won && s.records.every((r) => !r.eaten);
   const top = [...s.placed].filter((p) => p.kind !== 'bramble' && p.kind !== 'hive').sort((a, b) => (b.stopped ?? 0) - (a.stopped ?? 0)).slice(0, 3);
   const hedges = s.placed.filter((p) => p.kind === 'bramble').reduce((n, p) => n + (p.stopped ?? 0), 0);

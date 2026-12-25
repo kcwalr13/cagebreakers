@@ -27,6 +27,9 @@ export function strengthAt(skill: SkillId, wave: number): number {
   return toughness(wave) * (by <= 1 ? by : 1 + (by - 1) * Math.min(1, wave / SIEGE.levelIn));
 }
 
+/** A pest's strength, over its own in the first wave, in a wave of strength `scale`. */
+export const grownBy = (kind: PestId, scale: number): number => scale ** (PESTS[kind].grows ?? 1);
+
 export const isBossWave = (wave: number) => wave % 10 === 0;
 
 const waves = new Map<string, Group[]>();
@@ -41,7 +44,7 @@ export function waveOf(s: Season, wave: number): Group[] {
   const inSeason = SEASON[wave - 1];
   const theme: Theme = rng.pick(inSeason ? inSeason.themes : isBossWave(wave) ? BEYOND_BOSS : BEYOND);
   const beyond = Math.max(0, wave - SEASON_WAVES);
-  const strength = (inSeason?.strength ?? (isBossWave(wave) ? 170 : 120)) * skill.swarm * SIEGE.endlessMore ** beyond;
+  const strength = (inSeason?.strength ?? (isBossWave(wave) ? SIEGE.endlessBoss : SIEGE.endlessFrom)) * skill.swarm * SIEGE.endlessMore ** beyond;
   const giants = (skill.giantsFrom !== null && wave >= skill.giantsFrom ? 1 : 0) + (skill.pairsFrom !== null && wave >= skill.pairsFrom ? 1 : 0);
   const out = theme.map((part): Group => ({
     kind: part.kind, gap: part.gap, at: part.at, giants: 0,

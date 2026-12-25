@@ -18,7 +18,7 @@ import type { IconName } from '../icons';
 import { screen, sheet } from '../nav';
 import { setSetting, settings } from '../settings';
 import { play, unlockAudio } from '../sound';
-import { AirBadge, StatBlock, income } from './Dock';
+import { AirBadge, StatBlock, income, reaches } from './Dock';
 import { GIFT_ICON } from './Overlays';
 import { KeeperGuide } from './Keeper';
 import { Portrait, coinWord, theGarden, waveKinds } from './Portrait';
@@ -106,14 +106,22 @@ function HowTo() {
         <li>Defenders go up to level 3. After that they can grow into stronger ones. See the Tree.</li>
         <li>Undo takes back anything you've done since the last wave.</li>
       </ul>
+      <h3>Pick good spots</h3>
+      <ul>
+        <li>Tap a bramble, then hold a defender's card to see how many path tiles would be in range from there. More is better.</li>
+        <li>Rich soil and tiles next to a pond make defenders much stronger.</li>
+        <li>Your team's bonus often depends on who is next to whom.</li>
+      </ul>
       <h3>Ground and air</h3>
-      <p>Every defender is marked <b>Ground</b> or <b>Ground &amp; air</b>. Flying pests go straight over your maze, and only <b>Ground &amp; air</b> defenders can hit them. Look for the <AirBadge /> wing.</p>
+      <p>Every defender is marked <b>Ground</b> or <b>Ground &amp; air</b>. Only <b>Ground &amp; air</b> defenders can hit flying pests. Look for the <AirBadge /> wing.</p>
+      <p>Flying pests go straight over your maze and moles dig straight under it, but both move {pct(1 - SIEGE.crossing)} slower across anything you've planted. A moth that comes out of a caterpillar sits on the ground for {secs(SIEGE.takeOff)} first, and any defender can hit it there.</p>
       <h3>Your keeper</h3>
       <ul>
         <li>Your keeper is a hero who fights with your defenders. Tap them, then tap a tile to move them. During a wave, just tap where you want them to go.</li>
         <li>Most keepers can block pests by standing on the path. If they run out of health, they rest for {KEEPER.rest} seconds.</li>
         <li>They gain XP when pests are defeated, most of all near them. At each new level you choose one of two skills.</li>
         <li>Each has an ability you can use during a wave.</li>
+        <li>Pests get tougher faster than your keeper does. Late waves are won by your maze and defenders, with your keeper helping.</li>
       </ul>
       <h3>Your team</h3>
       <p>Each keeper has a team of their own, and the Wild Garden works with any keeper. Every team has its own defenders and its own bonus.</p>
@@ -132,8 +140,8 @@ function HowTo() {
       <ul>
         <li><b>Rocks and ponds</b> block ground pests. You can't plant on them.</li>
         <li><b>Mud</b> slows ground pests by {pct(1 - SIEGE.mudSlow)}. You can't plant in it.</li>
-        <li><b>Rich soil</b> gives a defender +{SIEGE.richReach} range.</li>
-        <li><b>Next to a pond</b>, water defenders deal {SIEGE.pondBoost}× damage.</li>
+        <li><b>Rich soil</b> gives a defender +{SIEGE.richReach} range and +{pct(SIEGE.richHarm - 1)} damage. Save it for your best ones.</li>
+        <li><b>Next to a pond</b>, water defenders get +{pct(SIEGE.pondBoost - 1)} damage.</li>
         <li><b>Rabbit holes</b> send a pest to the matching hole.</li>
       </ul>
       <h3>Score and medals</h3>
@@ -177,6 +185,7 @@ export function SiegePiece({ id }: { id: number }) {
       <div class="sheet-head"><h2>{d.name}{maxLevel(p.kind) ? <span class="gs-stars" aria-label={`Level ${p.level + 1}`}>{'★'.repeat(p.level + 1)}</span> : null}</h2><Close /></div>
       <div class="gs-piece"><Portrait id={p.kind} size={92} level={p.level} /><p>{d.text} <span class="muted">{tierName(p.kind)}.</span></p></div>
       <StatBlock kind={p.kind} st={st} level={p.level} />
+      {p.kind === 'hive' ? null : <p>{reaches(s, p.cell, st.range)}. The more there are, the longer it gets to attack.</p>}
       {st.bonuses.length ? <><h3 class="gs-h3">Active bonuses</h3><ul class="gs-bonuses">{st.bonuses.map((b, i) => <li key={i}><span>{b.label}</span><b>{b.value}</b></li>)}</ul><p class="muted-sm">Already included in the stats above.</p></> : p.kind !== 'hive' && p.kind !== 'bramble' ? <p class="muted-sm">No bonuses yet. {folkOf(s).rule.name}, rich soil, branch upgrades, the Shed and gifts can all add some.</p> : null}
       {p.dealt !== undefined && p.kind !== 'hive' ? <p>Last wave: <b>{p.dealt}</b> damage{p.dealt ? ` (#${rank} in your garden)` : ''}. This game: <b>{p.stopped ?? 0}</b> pests defeated.</p> : null}
     </>
@@ -191,7 +200,7 @@ export function SiegeWaves() {
   return (
     <>
       <div class="sheet-head"><h2>Upcoming waves</h2><Close /></div>
-      <p class="muted-sm">Every wave in this game, so you can plan ahead. Watch for flying pests (marked Air): your maze doesn't slow them down.</p>
+      <p class="muted-sm">Every wave in this game, so you can plan ahead. Flying pests are marked Air: they go over your maze, so you need defenders that can hit them.</p>
       <ol class="gs-waves">
         {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).map((w) => {
           const kinds = waveKinds(s, w), boss = kinds.some((k) => PESTS[k.kind].boss);

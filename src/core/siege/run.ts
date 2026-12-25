@@ -9,7 +9,7 @@ import {
   AIMS, type Aim, DEFENDERS, type DefenderId, ELDERS, type Element, GREATS, SEASON, GIFT, GIFTS, GIFT_IDS, type GiftId, HYBRIDS, type PestId, SEASON_WAVES, SHED, SHED_EFFECT,
   SHED_IDS, SIEGE, SKILLS, type ShedId, type SkillId, skillById,
 } from '../../content/siege';
-import { MAPS, mapById } from '../../content/siege-maps';
+import { MAPS, OLD_MAPS, gardenOf, mapById } from '../../content/siege-maps';
 import { KEEPER, KEEPERS, type KeeperId } from '../../content/keepers';
 import { BRANCHES, FOLK, type Folk, type FolkId, GRAFTS, GRAFT_PRICES, type Graft, graftById } from '../../content/siege-folk';
 import { stream } from '../rng';
@@ -50,7 +50,7 @@ export interface WaveRecord {
 }
 
 export interface SiegeState {
-  v: 6;
+  v: 7;
   id: string;
   seed: string;
   /** The garden: a map's id. */
@@ -120,7 +120,7 @@ export interface SiegeResult { state: SiegeState; ok: boolean; reason?: string; 
 export function newSiege(seed: string, id = seed, map = MAPS[0]!.id, skill: SkillId = 'gardener', day?: string, keeper?: KeeperId, folk: FolkId | null = null): SiegeState {
   const level = skillById(skill);
   const s: SiegeState = {
-    v: 6, id, seed, map: mapById(map).id, skill: level.id, ...(day ? { day } : {}), wave: 1, phase: 'build', coins: mapById(map).startCoins + level.coins, seedlings: level.seedlings,
+    v: 7, id, seed, map: gardenOf(map).id, skill: level.id, ...(day ? { day } : {}), wave: 1, phase: 'build', coins: gardenOf(map).startCoins + level.coins, seedlings: level.seedlings,
     placed: [], nextId: 1, folk, elements: [], grafts: [], shed: noShed(), gifts: [], keeper: null, offer: null, swaps: 1, endless: false, wonWith: 0, records: [],
   };
   if (keeper) s.keeper = keeperFor(s, keeper);
@@ -128,21 +128,23 @@ export function newSiege(seed: string, id = seed, map = MAPS[0]!.id, skill: Skil
 }
 
 /**
- * Reads a saved season. One from before the other folk (v5) is the Wild Garden's. One from before keepers (v4) picks one where it stands. One from before levels and gifts (v3) carries on as a Gardener with no gifts;
+ * Reads a saved season. One from before the gardens were redrawn (v6) goes on in the garden as it was. One from before the other folk (v5) is the Wild Garden's. One from before keepers (v4) picks one where it stands. One from before levels and gifts (v3) carries on as a Gardener with no gifts;
  * one from before gardens (v2) was always in the Kitchen Garden.
  */
 export function migrateSiege(s: unknown): SiegeState | null {
   const x = s as (Omit<Partial<SiegeState>, 'v'> & { v?: number }) | null;
   if (!x || !Array.isArray(x.placed) || !Array.isArray(x.elements)) return null;
-  const wild = { v: 6 as const, folk: (x.elements.length ? 'wild' : null) as FolkId | null, grafts: [] as string[] };
+  const old = (id: string) => (OLD_MAPS.some((m) => m.of === id) ? `${id}~1` : id);
+  const wild = { v: 7 as const, folk: (x.elements.length ? 'wild' : null) as FolkId | null, grafts: [] as string[] };
   const added = { ...wild, keeper: null, skill: 'gardener' as SkillId, gifts: [], offer: null, swaps: 1, endless: false, wonWith: 0 };
-  if (x.v === 6 && (!Array.isArray(x.grafts) || (x.folk && !FOLK[x.folk]))) return null;
-  if ((x.v === 6 || x.v === 5 || x.v === 4 || x.v === 3) && typeof x.map === 'string' && MAPS.some((m) => m.id === x.map) && x.shed) {
-    if (x.v === 3) return { ...(x as Omit<SiegeState, 'v'>), ...added };
+  if (x.v !== undefined && x.v >= 6 && (!Array.isArray(x.grafts) || (x.folk && !FOLK[x.folk]))) return null;
+  if (x.v !== undefined && x.v >= 3 && x.v <= 7 && typeof x.map === 'string' && [...MAPS, ...OLD_MAPS].some((m) => m.id === x.map) && x.shed) {
+    const map = x.v < 7 ? old(x.map) : x.map;
+    if (x.v === 3) return { ...(x as Omit<SiegeState, 'v'>), ...added, map };
     if (!x.skill || !SKILLS[x.skill] || !Array.isArray(x.gifts)) return null;
-    return { ...wild, ...(x as Omit<SiegeState, 'v'>), v: 6, keeper: x.keeper && KEEPERS[x.keeper.kind] ? x.keeper : null };
+    return { ...wild, ...(x as Omit<SiegeState, 'v'>), v: 7, map, keeper: x.keeper && KEEPERS[x.keeper.kind] ? x.keeper : null };
   }
-  if (x.v === 2) return { ...(x as Omit<SiegeState, 'v' | 'map' | 'shed'>), ...added, map: MAPS[0]!.id, shed: noShed(), records: (x.records ?? []).map((r) => ({ ...r, honey: 0 })) };
+  if (x.v === 2) return { ...(x as Omit<SiegeState, 'v' | 'map' | 'shed'>), ...added, map: old(MAPS[0]!.id), shed: noShed(), records: (x.records ?? []).map((r) => ({ ...r, honey: 0 })) };
   return null;
 }
 
@@ -186,6 +188,11 @@ export function graftBlocker(s: Pick<SiegeState, 'folk' | 'elements' | 'grafts' 
 export const blockedBy = (placed: readonly Pick<Placed, 'cell'>[]) => new Set(placed.map((p) => p.cell));
 /** The tiles pests from each gap walk this wave. A season always has a way through: planting refuses to close it. */
 export const walksNow = (s: Pick<SiegeState, 'placed' | 'map'>): number[][] => walksOf(fieldNow(s), blockedBy(s.placed))!;
+/** Tiles of the pests' path within reach of a tile: how much of the walk a defender there gets to strike. A tile walked twice counts twice. */
+export function pathWithin(s: Pick<SiegeState, 'placed' | 'map'>, cell: number, range: number): number {
+  const f = fieldNow(s), at = f.mids[cell]!, walks = walksNow(s);
+  return Math.round(walks.reduce((n, w) => n + w.filter((c) => Math.hypot(f.mids[c]!.x - at.x, f.mids[c]!.y - at.y) <= range).length, 0) / walks.length);
+}
 export const refundOf = (p: Pick<Placed, 'spent'>, s?: Pick<SiegeState, 'gifts'>) => (s?.gifts.includes('thrift') ? p.spent : Math.floor(p.spent * SIEGE.sell));
 export const maxLevel = (kind: DefenderId) => DEFENDERS[kind].levels.length - 1;
 
@@ -241,7 +248,7 @@ export function plantBlocker(s: SiegeState, cell: number): string | null {
   const t = f.terrain[cell];
   // Refusals on the ground say what it does, since tapping it is how a player asks.
   if (t === 'rock') return 'You can\'t plant on rock';
-  if (t === 'pond') return 'You can\'t plant in a pond, but water defenders next to it deal 1.5× damage';
+  if (t === 'pond') return 'You can\'t plant in a pond, but water defenders next to it get +50% damage';
   if (t === 'mud') return 'You can\'t plant in mud. It slows ground pests';
   if (t === 'hole') return 'You can\'t plant on a rabbit hole. Pests that step on it come out of its partner';
   if (s.placed.some((p) => p.cell === cell)) return 'There\'s already something there';

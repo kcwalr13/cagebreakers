@@ -9,7 +9,7 @@ import {
   type Aim, DEFENDERS, type DefenderId, type Element, GIFTS, type GiftId, POWERS, type PowerId, SEASON_WAVES, SHED, SIEGE, type ShedId, type SkillId, skillById,
 } from '../../content/siege';
 import { KEEPERS, type KeeperId } from '../../content/keepers';
-import { MAPS, mapById } from '../../content/siege-maps';
+import { MAPS, gardenOf, mapById } from '../../content/siege-maps';
 import { BRANCHES, type FolkId, graftById } from '../../content/siege-folk';
 import { isNight } from '../../core/siege/stats';
 import { knackOf } from '../../core/siege/keeper';
@@ -130,7 +130,7 @@ export function startSiege(seed = freshSeed(), map = siegeBook.value.last.map, s
   batch(() => {
     siegeSlot.value = 'main';
     siege.value = newSiege(seed, `g${seed}${Date.now().toString(36)}`, mapById(map).id, skillById(skill).id);
-    siegeBook.value = { ...siegeBook.value, last: { map: mapById(map).id, skill: skillById(skill).id } };
+    siegeBook.value = { ...siegeBook.value, last: { map: gardenOf(map).id, skill: skillById(skill).id } };
     putDown();
   });
 }

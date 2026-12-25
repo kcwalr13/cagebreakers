@@ -183,46 +183,46 @@ const LEAP = 3;
 
 /**
  * The tiles a hopping pest passes from entry `e`: like walking, but it may leap straight over one
- * planted tile onto a free one beyond, wherever that saves it steps. A wall two plants thick stops it.
- * It clears rabbit holes in its stride. Rock and ponds can't be leapt.
+ * planted tile onto a free one beyond, wherever that saves it the most steps, up to `most` times. A wall
+ * two plants thick stops it. It clears rabbit holes in its stride. Rock and ponds can't be leapt.
  */
-export function hopOf(f: Field, blocked: ReadonlySet<number>, e = 0): number[] | null {
+export function hopOf(f: Field, blocked: ReadonlySet<number>, e = 0, most = Infinity): number[] | null {
   const free = (c: number) => c >= 0 && f.walkable(c) && !blocked.has(c);
-  const dist = new Array<number>(f.cells).fill(Infinity);
-  // Steps are few and small, so tiles are settled in rings of equal distance.
-  const rings: number[][] = [[]];
-  for (const x of f.exits) if (free(x)) { dist[x] = 0; rings[0]!.push(x); }
-  for (let d = 0; d < rings.length; d++) {
-    for (const c of rings[d] ?? []) {
-      if (dist[c] !== d) continue;
-      f.nbrs[c]!.forEach((n, i) => {
-        if (free(n)) { if (d + 1 < dist[n]!) { dist[n] = d + 1; (rings[d + 1] ??= []).push(n); } return; }
-        const b = f.beyond[c]![i]!;
-        if (blocked.has(n) && free(b) && d + LEAP < dist[b]!) { dist[b] = d + LEAP; (rings[d + LEAP] ??= []).push(b); }
-      });
-    }
+  // With `n` leaps left, the steps from each tile to a gate; the leaps of one table land in the one before it.
+  const tables: number[][] = [];
+  const leaps = Math.min(most, f.h);
+  for (let n = 0; n <= leaps; n++) {
+    const dist = new Array<number>(f.cells).fill(Infinity), below = tables[n - 1];
+    // Steps are few and small, so tiles are settled in rings of equal distance.
+    const rings: number[][] = [[]];
+    const reach = (c: number, d: number) => { if (d < dist[c]!) { dist[c] = d; (rings[d] ??= []).push(c); } };
+    for (const x of f.exits) if (free(x)) reach(x, 0);
+    if (below) for (let c = 0; c < f.cells; c++) if (free(c)) f.nbrs[c]!.forEach((x, i) => { const b = f.beyond[c]![i]!; if (blocked.has(x) && free(b) && below[b]! < Infinity) reach(c, below[b]! + LEAP); });
+    for (let d = 0; d < rings.length; d++) for (const c of rings[d] ?? []) if (dist[c] === d) for (const x of f.nbrs[c]!) if (free(x)) reach(x, d + 1);
+    tables.push(dist);
   }
-  let c = f.entries[e]!;
-  if (!free(c) || dist[c] === Infinity) return null;
+  let c = f.entries[e]!, n = leaps;
+  if (!free(c) || tables[n]![c] === Infinity) return null;
   const out = [c];
   let dir: Pt = { x: 0, y: 1 };
-  while (dist[c]! > 0) {
-    const from = f.mids[c]!;
-    let best = -1, bestScore = -Infinity;
-    const consider = (n: number) => {
-      const v = { x: f.mids[n]!.x - from.x, y: f.mids[n]!.y - from.y }, len = Math.hypot(v.x, v.y);
-      const score = (Math.abs(v.x / len - dir.x) < 1e-6 && Math.abs(v.y / len - dir.y) < 1e-6 ? 10 : 0) + (v.y / len) * 2 - (len > 1.5 ? 1 : 0) - Math.abs(v.x) * 0.1;
-      if (score > bestScore || (score === bestScore && n < best)) { best = n; bestScore = score; }
+  while (tables[n]![c]! > 0) {
+    const from = f.mids[c]!, dist = tables[n]!, below = tables[n - 1];
+    let best = -1, bestScore = -Infinity, leapt = false;
+    const consider = (x: number, leap: boolean) => {
+      const v = { x: f.mids[x]!.x - from.x, y: f.mids[x]!.y - from.y }, len = Math.hypot(v.x, v.y);
+      const score = (Math.abs(v.x / len - dir.x) < 1e-6 && Math.abs(v.y / len - dir.y) < 1e-6 ? 10 : 0) + (v.y / len) * 2 - (leap ? 1 : 0) - Math.abs(v.x) * 0.1;
+      if (score > bestScore || (score === bestScore && x < best)) { best = x; bestScore = score; leapt = leap; }
     };
-    f.nbrs[c]!.forEach((n, i) => {
-      if (free(n)) { if (dist[n] === dist[c]! - 1) consider(n); return; }
+    f.nbrs[c]!.forEach((x, i) => {
+      if (free(x)) { if (dist[x] === dist[c]! - 1) consider(x, false); return; }
       const b = f.beyond[c]![i]!;
-      if (blocked.has(n) && free(b) && dist[b] === dist[c]! - LEAP) consider(b);
+      if (below && blocked.has(x) && free(b) && below[b] === dist[c]! - LEAP) consider(b, true);
     });
     const v = { x: f.mids[best]!.x - from.x, y: f.mids[best]!.y - from.y }, len = Math.hypot(v.x, v.y);
     dir = { x: v.x / len, y: v.y / len };
     out.push(best);
     c = best;
+    if (leapt) n--;
   }
   return out;
 }

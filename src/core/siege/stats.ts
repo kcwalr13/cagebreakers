@@ -188,6 +188,7 @@ export function statsOf(g: Garden, p: Standing, byCell = cellsOf(g), lifters = l
   const more = (label: string, by: number) => { mult *= by; bonuses.push({ label, value: `${pct(by - 1)} damage` }); };
   if (g.shed.can) more('Watering can', SHED_EFFECT.harm[g.shed.can]!);
   if (own.includes('water') && f.nbrs[p.cell]!.some((n) => f.terrain[n] === 'pond')) more('Next to a pond', SIEGE.pondBoost);
+  if (f.terrain[p.cell] === 'rich') more('Rich soil', SIEGE.richHarm);
   // The folk's own rule.
   st.companions = companionsOf(g, p.kind, p.cell, byCell);
   if (st.companions.length) more('Companions', 1 + st.companions.length * SIEGE.companion * (has('companions') ? GIFT.companions : 1));

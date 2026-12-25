@@ -95,17 +95,22 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   wave replays from its state and moves. A season is played in a garden (`SiegeState.map`, a `MapDef` in
   `src/content/siege-maps.ts` drawn as rows of letters); `fieldOf` builds its `Field` of squares or hexagons (odd rows
   shifted; tile middles 1 apart, read from `f.mids`, never assume a grid) with lawn, rock, pond, mud, rich soil and
-  rabbit holes, entries (gaps, taken in turn) and exits (gates). Read the field with `fieldNow(s)` and the ways with
+  rabbit holes, entries (gaps, taken in turn) and exits (gates). Every garden takes a tidy maze: an odd number of rows,
+  with rock, ponds and rich soil on the odd (wall) rows and mud and holes on the even ones; `npx tsx lab/mazes.ts --draw` shows the
+  fit, which should be near 90% or better. `OLD_MAPS` keeps the gardens as they were before Dec 25 for games begun on them
+  (`gardenOf` gives the current one). Read the field with `fieldNow(s)` and the ways with
   `walksNow(s)`. The only thing planted is a bramble; everything else grows from one: a beehive, or a defender from the
   season's folk (below), which grows on at its best (`growthsOf`, whose `lock` says in words what's missing).
   Planting refuses a bramble that would close any entry's way. Pests `walks`, `flies`, `hops` (over walls one plant
-  thick) or `digs` (straight under). `src/core/siege/waves.ts` picks each wave's theme from the season's seed and shares
+  thick, `SIEGE.leaps` times at most) or `digs` (straight under). What flies or digs crosses planted tiles at `SIEGE.crossing` of its
+  speed (`isCrossing`), a moth out of a caterpillar sits for `SIEGE.takeOff` seconds where anything can strike it (`isAloft`), and
+  whatever passes the maze by grows less from wave to wave (`Pest.grows`). `src/core/siege/waves.ts` picks each wave's theme from the season's seed and shares
   out a strength budget by each pest's `threat`; `SKILLS` holds the four levels; `src/core/siege/stats.ts` works out what
   a defender does with its companions, the Shed and the gifts, and both the sim and the screen read it. Gifts (`GIFTS`,
   offered by `giftAfter` and `offerFor`) and powers (`POWERS`) are content too. The season book
   (`src/core/siege/book.ts`) keeps a mark for each garden at each level, the pests met and the daily seasons. A season
-  lost scores only its waves held, so it can never outscore one won. Saves are `SiegeState` v6 (`migrateSiege` moves v2
-  to v5 on; older seasons are the Wild Garden's, and one from before keepers may still choose one).
+  lost scores only its waves held, so it can never outscore one won. Saves are `SiegeState` v7 (`migrateSiege` moves v2
+  to v6 on; older seasons are the Wild Garden's, and one from before keepers may still choose one).
 - A season has one folk (`SiegeState.folk`, null until chosen): the Wild Garden, or the keeper's own (`FOLK` in
   `src/content/siege-folk.ts`, with their branches, defenders, `RULE` numbers and `GRAFTS`). `Element` means any `Branch`; a
   branch's first defender is `BRANCHES[e].defender`. Tiers are 1 (starters), 2 (forks and hybrids), 3 (great defenders, one of
@@ -121,8 +126,9 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   pair to choose from and `traitsOf`, and the sim's `Hero` (`stepHero`, `heroCall`, `learn` in `sim.ts`) walks, holds
   pests up, strikes, tires and rests. A skill only changes numbers in `Traits` (`add`, `times`, `set`), so a new one
   needs content and an icon (`k` + its id in `scripts/assets.mjs`), and new behaviour needs a trait. Sending a keeper
-  somewhere mid-wave and using their call are `WaveMove`s (`go`, `keeper`), so waves still replay. Keepers must make a
-  maze worth more, never replace it: Bramwell reaches over the hedges beside him for that reason. Player text calls
+  somewhere mid-wave and using their call are `WaveMove`s (`go`, `keeper`), so waves still replay. A keeper's harm grows by
+  `KEEPER.harm` a level up to the last skill and `KEEPER.late` after, far slower than pests do, so towers carry the late waves.
+  Keepers must make a maze worth more, never replace it: Bramwell reaches over the hedges beside him for that reason. Player text calls
   them keepers, with health (`spirit`), skills and an ability (`call`).
 - Garden Siege's screen: the garden is one canvas. `src/app/siege/art.ts` draws every creature with the tools in `art-kit.ts` (the folk's are in `art-folk.ts`), `scene.ts` the ground,
   trails and hedges in each of the four looks (`LOOKS`), and `stage.ts` puts a frame together and draws effects; the
@@ -132,6 +138,12 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   in `art.ts` or `art-folk.ts`, checked in all looks with `/lab/art.html` and `/lab/gardens.html` under `npx vite`. Tests find tiles with
   `__siege.at(cell)`. Player text calls them pests, brambles, defenders, hybrids, companions, gifts, abilities
   (Acorns, Downpour), beehives, interest, the Shed, gardens, levels, medals, waves, seedlings and coins. The title's three covers (`src/app/Covers.tsx`) are drawn with the same art.
+- What Garden Siege's balance protects (Kyle's call on Dec 25): the maze and good placement win, not the keeper, and flyers are
+  rarely what ends a game. `npx tsx lab/who.ts 1 --bots Chaser --folk all --to 45` says, a few waves at a time, the keeper's share of
+  the damage (under a third by wave 16, falling after) and which pests took the seedlings (walkers and bosses first);
+  `npx tsx lab/place.ts` what good placement is worth (about twice). In `lab/siege.ts` Sloppy (half a maze), Plain (none) and
+  Solo (brambles and a keeper) should win no games as a Gardener, and Careless (defenders on any bramble) far fewer than Hands.
+  `--set SIEGE.crossing=0.6,PESTS.moth.hp=5` tries numbers without editing them.
 - After a change to pests, defenders, waves, levels, gifts, gardens or the economy: `npx tsx lab/siege.ts 8 -v`. In every
   garden Hands (a plain mazer that uses its powers) wins most seasons at Sprout and Gardener, some at Green Thumb and
   few at Master Gardener; Plain, with no maze, wins far fewer than Mazer at Gardener (keepers and the shape of `SIEGE.toughness` both move this); Brambles, with no defenders, loses

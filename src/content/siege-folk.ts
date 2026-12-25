@@ -48,32 +48,32 @@ export const FOLK: Record<FolkId, Folk> = {
   wild: {
     id: 'wild', name: 'The Wild Garden', keeper: null, branches: ['water', 'earth', 'air', 'sun'], word: 'element', words: 'elements', legend: 'whitestag', harm: 1,
     text: 'Frogs, hedgehogs, thrushes and marigolds. Combine any two elements to make a hybrid.',
-    rule: { name: 'Companions', text: '+12% damage for each different element next to a defender.' },
+    rule: { name: 'Companions', text: '+16% damage for each different element next to a defender.' },
   },
   burrow: {
-    id: 'burrow', name: 'The Burrow', keeper: 'badger', branches: ['teeth', 'paws', 'stores'], word: 'branch', words: 'branches', legend: 'bear', harm: 1.34,
+    id: 'burrow', name: 'The Burrow', keeper: 'badger', branches: ['teeth', 'paws', 'stores'], word: 'branch', words: 'branches', legend: 'bear', harm: 1.53,
     text: 'Tough little animals. Strong up close, with stuns, knockback and extra coins.',
-    rule: { name: 'Kin', text: '+12% damage for each defender of the same branch next to it. Plant them in rows.' },
+    rule: { name: 'Kin', text: '+16% damage for each defender of the same branch next to it. Plant them in rows.' },
   },
   dusk: {
-    id: 'dusk', name: 'The Dusk', keeper: 'fox', branches: ['wings', 'shadow', 'glow'], word: 'branch', words: 'branches', legend: 'wolf', harm: 0.8,
+    id: 'dusk', name: 'The Dusk', keeper: 'fox', branches: ['wings', 'shadow', 'glow'], word: 'branch', words: 'branches', legend: 'wolf', harm: 1.02,
     text: 'Bats, cats and glowing things. Strong first hits, and they weaken pests.',
     rule: { name: 'Nightfall', text: 'Waves 2, 5, 8, 11, 14, 17 and 20 happen at night. At night, your defenders get +60% damage and +0.4 range.' },
   },
   flock: {
-    id: 'flock', name: 'The Flock', keeper: 'robin', branches: ['song', 'beak', 'sky'], word: 'branch', words: 'branches', legend: 'eagle', harm: 0.84,
+    id: 'flock', name: 'The Flock', keeper: 'robin', branches: ['song', 'beak', 'sky'], word: 'branch', words: 'branches', legend: 'eagle', harm: 0.79,
     text: 'Birds with long range and songs that buff each other.',
     rule: { name: 'Wings', text: 'Between waves, you can move any bird to another bramble for free.' },
   },
   grove: {
-    id: 'grove', name: 'The Undergrowth', keeper: 'tortoise', branches: ['spores', 'vines', 'snappers'], word: 'branch', words: 'branches', legend: 'yew', harm: 1.1,
+    id: 'grove', name: 'The Undergrowth', keeper: 'tortoise', branches: ['spores', 'vines', 'snappers'], word: 'branch', words: 'branches', legend: 'yew', harm: 0.86,
     text: 'Mushrooms, vines and carnivorous plants. Poison, slows and heavy bites.',
     rule: { name: 'Deep roots', text: '+5% damage for each wave a defender has been in the garden, up to +60%. Plant early.' },
   },
 };
 export const folkById = (id: string | undefined): Folk => FOLK[id as FolkId] ?? FOLK.wild;
 /** The numbers behind the folk's rules. */
-export const RULE = { kin: 0.12, night: { every: 3, from: 2, harm: 0.6, reach: 0.4 }, roots: { each: 0.05, most: 0.6 } } as const;
+export const RULE = { kin: 0.16, night: { every: 3, from: 2, harm: 0.6, reach: 0.4 }, roots: { each: 0.05, most: 0.6 } } as const;
 
 /** Each branch: its name, whose it is, and the defender it starts from. */
 export const BRANCHES: Record<Branch, { id: Branch; name: string; folk: FolkId; defender: DefenderId; text: string }> = {

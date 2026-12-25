@@ -24,56 +24,39 @@
  *  - With --economy, Mazer's ways with coins are compared: no investing at all, Mazer's own, a greedy
  *    one (six hives first), and one leaning on each improvement in the Shed.
  */
-import { DEFENDERS, type DefenderId, type Element, ELEMENT_IDS, GIFT_IDS, type GiftId, PESTS, POWERS, SHED_EFFECT, SHED_IDS, SKILL_IDS, type ShedId, type SkillId } from '../src/content/siege';
-import { KEEPERS, KEEPER_IDS, type KeeperId } from '../src/content/keepers';
+import { DEFENDERS, type DefenderId, type Element, ELEMENT_IDS, GIFT_IDS, type GiftId, PESTS, POWERS, SEASON, SHED_EFFECT, SHED_IDS, SIEGE, SKILLS, SKILL_IDS, type ShedId, type SkillId } from '../src/content/siege';
+import { KEEPER, KEEPERS, KEEPER_IDS, type KeeperId } from '../src/content/keepers';
 import { MAPS } from '../src/content/siege-maps';
 import { choiceOf, levelOf, traitsOf } from '../src/core/siege/keeper';
+import { tidyMazes } from './mazes';
 import { type Field, type Pt, airRoute, fieldOf, pointAt, walksOf } from '../src/core/siege/field';
 import {
-  type SiegeAction, type SiegeState, actSiege, costOf, fieldNow, folkOf, graftAt, graftPrice, growthsOf, improvePrice, maxLevel, newSiege, plantBlocker, siegeScore, startWave, unlockPrice, walksNow,
+  type SiegeAction, type SiegeState, actSiege, costOf, fieldNow, folkOf, graftAt, graftPrice, growthsOf, improvePrice, maxLevel, newSiege, plantBlocker, siegeScore, startWave, finishWave, unlockPrice, walksNow,
 } from '../src/core/siege/run';
-import { type WaveMove, callReady, canStand, isUnder, mobAt, moveNow, powerReady, routeFor, runWave, stepWave } from '../src/core/siege/sim';
+import { type WaveMove, type WaveSim, biteOf, callReady, canStand, isUnder, mobAt, moveNow, powerReady, routeFor, runWave, stepWave } from '../src/core/siege/sim';
 import { companionsOf, kinOf } from '../src/core/siege/stats';
-import { BRANCHES, FOLK, FOLK_IDS, type FolkId, graftById, graftsOf } from '../src/content/siege-folk';
+import { BRANCHES, FOLK, FOLK_IDS, type FolkId, RULE, graftById, graftsOf } from '../src/content/siege-folk';
 import { waveOf } from '../src/core/siege/waves';
+import { stream } from '../src/core/rng';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+/** --set SIEGE.crossing=0.6,PESTS.moth.hp=5 tries other numbers without editing the content. */
+for (const [path, v] of (flag('--set')?.split(',') ?? []).map((x) => x.split('=') as [string, string])) {
+  const keys = path.split('.'), last = keys.pop()!, roots: Record<string, unknown> = { SIEGE, PESTS, KEEPER, KEEPERS, SKILLS, SEASON, DEFENDERS, MAPS };
+  const at = keys.reduce<Record<string, unknown>>((o, k) => (o as Record<string, Record<string, unknown>>)[k]!, roots);
+  if (!at || !(last in at)) throw new Error(`no number called ${path}`);
+  at[last] = v.includes('/') ? v.split('/').map(Number) : Number(v);
+}
 const seasons = Number(args.find((a) => /^\d+$/.test(a)) ?? 4);
 const verbose = args.includes('-v');
 
-/**
- * The walls a mazer builds in a garden, as rows of tiles. It tries walls on every second row,
- * from a few starting rows, the first gap on either side, each gap at the first walkable tile from its
- * end, and (in a garden with rabbit holes) brambles round the holes; it plants each plan in order on an
- * empty garden, skipping tiles that would close the way, and keeps the plan whose way runs longest
- * beside its walls.
- */
+/** The walls a mazer builds in a garden: the tidy maze with the longest way (lab/mazes.ts), wall by wall from the top. Half of them, for a sloppy one. */
 const plans = new Map<string, number[][]>();
-export function wallsOf(f: Field): number[][] {
+export function wallsOf(f: Field, half = false): number[][] {
   let best = plans.get(f.map.id);
-  if (best) return best;
-  let bestLen = -1;
-  const seal = f.holeTo.flatMap((to, c) => (to >= 0 ? f.nbrs[c]!.filter((n) => f.plantable(n)) : []));
-  for (const start of [1, 2, 3]) for (const every of [2]) for (const side of [0, 1]) for (const sealed of seal.length ? [false, true] : [false]) {
-    const walls: number[][] = [];
-    for (let row = start, i = 0; row <= f.h - 3; row += every, i++) {
-      const cols = Array.from({ length: f.w }, (_, k) => k);
-      const ends = (i + side) % 2 ? cols : cols.slice().reverse();
-      const gap = ends.find((k) => f.walkable(f.cellAt(row, k)))!;
-      walls.push(cols.filter((k) => k !== gap).map((k) => f.cellAt(row, k)).filter((c) => f.plantable(c)));
-      // The rabbit holes are sealed once the first wall stands.
-      if (i === 0 && sealed) walls.push(seal);
-    }
-    const blocked = new Set<number>();
-    const kept = walls.map((wall) => wall.filter((c) => { blocked.add(c); if (walksOf(f, blocked)) return true; blocked.delete(c); return false; }));
-    // A long way counts, but most of all the stretches of it running beside the walls, where defenders reach.
-    const ways = walksOf(f, blocked)!;
-    const len = ways.reduce((n, w) => n + w.length * 0.3 + w.filter((c) => f.nbrs[c]!.some((x) => blocked.has(x))).length, 0) - blocked.size * 0.05;
-    if (len > bestLen) { bestLen = len; best = kept.filter((w) => w.length); }
-  }
-  plans.set(f.map.id, best!);
-  return best!;
+  if (!best) { best = tidyMazes(f)[0]!.walls; plans.set(f.map.id, best); }
+  return half ? best.filter((_, i) => i % 2 === 0) : best;
 }
 
 /** Tiles beside each gap's straight way down, for a garden with no maze. */
@@ -111,9 +94,10 @@ const byWorth = <T>(l: T[], worth: (x: T) => number): T[] => l.map((x) => ({ x, 
 /** How much of the pests' ways a defender of this kind on `cell` would reach. */
 export function coverage(s: SiegeState, kind: DefenderId, cell: number, level = 0): number {
   const f = fieldNow(s);
-  const def = DEFENDERS[kind], r = def.levels[level]!.range + (f.terrain[cell] === 'rich' ? 0.8 : 0), at = f.mids[cell]!;
+  const def = DEFENDERS[kind], r = def.levels[level]!.range + (f.terrain[cell] === 'rich' ? SIEGE.richReach : 0), at = f.mids[cell]!;
   let n = 0;
-  for (const walk of walksNow(s)) for (const c of walk) { const p = f.mids[c]!; if (Math.hypot(p.x - at.x, p.y - at.y) <= r) n++; }
+  // Pests are twice as long in mud.
+  for (const walk of walksNow(s)) for (const c of walk) { const p = f.mids[c]!; if (Math.hypot(p.x - at.x, p.y - at.y) <= r) n += f.terrain[c] === 'mud' ? 1.8 : 1; }
   // Moles soon to come only show themselves along the straight line, to what strikes on the ground.
   if (kind !== 'marigold' && [0, 1, 2].some((i) => s.wave + i <= 20 && kindsOf(s, s.wave + i).includes('mole'))) for (const p of airOf(f)) if (Math.hypot(p.x - at.x, p.y - at.y) <= r) n += 0.4;
   if (def.air !== 'no') {
@@ -126,6 +110,9 @@ export function coverage(s: SiegeState, kind: DefenderId, cell: number, level = 
       n += (def.air === 'double' ? 0.6 : 0.3) / (1 + watched);
     }
   }
+  // Good ground is worth as much again as it adds.
+  if (kind !== 'bramble' && f.terrain[cell] === 'rich') n *= SIEGE.richHarm;
+  if (def.elements.includes('water') && f.nbrs[cell]!.some((x) => f.terrain[x] === 'pond')) n *= SIEGE.pondBoost;
   return n;
 }
 
@@ -170,11 +157,14 @@ function wanted(s: SiegeState): DefenderId | null {
   return s.elements.map((e) => BRANCHES[e].defender).sort((a, b) => have(a) - have(b))[0] ?? null;
 }
 
+/** Set while the careless bot builds: it takes any bramble, not the one that reaches the most. */
+let careless = false;
 function bestBramble(s: SiegeState, kind: DefenderId, worst = false): number | null {
+  if (careless && !worst) { const free = s.placed.filter((p) => p.kind === 'bramble'); return free.length ? stream(s.seed, `careless:${s.wave}:${free.length}:${s.coins}`).pick(free).id : null; }
   let best: number | null = null, bestN = worst ? Infinity : -1;
   for (const p of s.placed) {
     if (p.kind !== 'bramble') continue;
-    const n = coverage(s, kind, p.cell) * (worst ? 1 : 1 + 0.12 * companionsOf(s, kind, p.cell).length + 0.12 * kinOf(s, kind, p.cell));
+    const n = coverage(s, kind, p.cell) * (worst ? 1 : 1 + SIEGE.companion * companionsOf(s, kind, p.cell).length + RULE.kin * kinOf(s, kind, p.cell));
     if (worst ? n < bestN : n > bestN) { bestN = n; best = p.id; }
   }
   return best;
@@ -227,10 +217,10 @@ function graftFor(s: SiegeState, side: string | undefined): string | null {
   return graftsOf(free.e, free.t)[side === 'left' ? 0 : side === 'right' ? 1 : Math.floor(n / 2 + n) % 2]!.id;
 }
 
-function build(s: SiegeState, kind: 'maze' | 'plain' | 'brambles', eco: Economy): SiegeState {
+function build(s: SiegeState, kind: 'maze' | 'plain' | 'brambles' | 'half', eco: Economy): SiegeState {
   s = resettle(pickGift(s));
   const f = fieldNow(s);
-  const walls = wallsOf(f);
+  const walls = wallsOf(f, kind === 'half');
   const spots = kind === 'plain' ? besideOf(f) : walls.flat();
   const grows = kind !== 'brambles';
   let planted = 0;
@@ -271,9 +261,9 @@ function build(s: SiegeState, kind: 'maze' | 'plain' | 'brambles', eco: Economy)
     const grown = s.placed.filter((p) => p.kind !== 'bramble' && p.kind !== 'hive').length;
     const built = walls.filter((wall) => wall.every((c) => s.placed.some((p) => p.cell === c))).length;
     const want = grows ? wanted(s) : null;
-    const first = kind === 'maze' ? walls[0]!.find((c) => !s.placed.some((p) => p.cell === c) && !plantBlocker(s, c)) : undefined;
+    const first = kind === 'maze' || kind === 'half' ? walls[0]!.find((c) => !s.placed.some((p) => p.cell === c) && !plantBlocker(s, c)) : undefined;
     const up = byWorth(s.placed.filter((p) => p.kind !== 'bramble' && p.kind !== 'hive' && p.level < maxLevel(p.kind) && spare >= costOf(p.kind, p.level + 1, s)), (p) => worthOf(s, p))[0];
-    const pace = 2 * (kind === 'maze' ? built : 3);
+    const pace = 2 * (kind === 'maze' || kind === 'half' ? built : 3);
     if (up && want && costOf(up.kind, up.level + 1, s) <= costOf(want, 0, s) && grown >= pace) { s = act(s, { type: 'upgrade', id: up.id }); continue; }
     if (want && first === undefined && grown < pace + 2) {
       if (spare < costOf(want, 0, s)) break;
@@ -371,6 +361,12 @@ export const BOTS: Record<string, (s: SiegeState) => SiegeState> = {
   Mazer: (s) => build(s, 'maze', ECONOMIES.mazer!),
   Hands: (s) => build(s, 'maze', ECONOMIES.mazer!),
   Keen: keen,
+  /** Hands with a maze half as long; and Hands with the whole maze, but defenders put on any bramble. Both should do far worse. */
+  Sloppy: (s) => build(s, 'half', ECONOMIES.mazer!),
+  Careless: (s) => { careless = true; try { return build(s, 'maze', ECONOMIES.mazer!); } finally { careless = false; } },
+  /** Hands, sending the keeper wherever they do the most, all wave long; and a maze of brambles with nobody in it but that keeper. */
+  Chaser: (s) => build(s, 'maze', ECONOMIES.mazer!),
+  Solo: (s) => build(s, 'brambles', ECONOMIES.none!),
   Brambles: (s) => build(s, 'brambles', ECONOMIES.none!),
   Plain: (s) => build(s, 'plain', ECONOMIES.none!),
   Idle: pickGift,
@@ -399,10 +395,20 @@ export function keeping(s: SiegeState, kind: KeeperId, side: (n: number) => 0 | 
 }
 
 /** The moves of a wave played with both powers and the keeper's call in hand. */
-export function hands(s: SiegeState): WaveMove[] {
+export function hands(s: SiegeState, chase = false): WaveMove[] {
   const w = startWave(s);
   while (!w.done) {
     stepWave(w);
+    // A player who keeps their keeper busy: twice a second, off to where the most pests can be struck, those nearest home first.
+    if (chase && w.hero && w.tick % 10 === 0) {
+      const h = w.hero, air = h.t.air > 0, up = w.mobs.filter((m) => (air || PESTS[m.kind].moves !== 'flies') && !isUnder(w, m)).map((m) => ({ at: mobAt(w, m), v: Math.sqrt(m.hp) * (0.5 + m.d / routeFor(w, m).len) }));
+      let best: Pt | null = null, bestV = 0;
+      for (const a of up) {
+        const far = Math.hypot(a.at.x - h.at.x, a.at.y - h.at.y), v = up.reduce((n, b) => n + (Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) <= h.t.range ? b.v : 0), 0) / (1 + far / (h.t.stride * 3));
+        if (v > bestV) { bestV = v; best = a.at; }
+      }
+      if (best && Math.hypot(best.x - h.post.x, best.y - h.post.y) > 0.7) moveNow(w, { do: 'go', at: best });
+    }
     if (w.tick % 4 || w.eaten >= s.seedlings) continue;
     if (callReady(w)) {
       const h = w.hero!, up = w.mobs.filter((m) => !isUnder(w, m)), about = up.filter((m) => { const at = mobAt(w, m); return Math.hypot(at.x - h.at.x, at.y - h.at.y) <= h.t.callRange; });
@@ -426,15 +432,27 @@ export function hands(s: SiegeState): WaveMove[] {
 }
 
 const fixed = flag('--keeper'), sides = flag('--skills'), whose = flag('--folk') as FolkId | undefined;
-export function play(map: string, skill: SkillId, bot: (s: SiegeState) => SiegeState, i: number, keeper: KeeperId | 'none' = (fixed as KeeperId | 'none' | undefined) ?? KEEPER_IDS[(i + Math.floor(i / 4)) % 4]!, folk: FolkId = whose ?? 'wild'): SiegeState {
+export function play(map: string, skill: SkillId, bot: (s: SiegeState) => SiegeState, i: number, keeper: KeeperId | 'none' = (fixed as KeeperId | 'none' | undefined) ?? KEEPER_IDS[(i + Math.floor(i / 4)) % 4]!, folk: FolkId = whose ?? 'wild', on?: { to: number; seen: (w: WaveSim, s: SiegeState, through: Record<string, number>) => void }): SiegeState {
   keeper = FOLK[folk].keeper ?? keeper;
   let s = newSiege(`LAB${i}`, `LAB${i}`, map, skill, undefined, undefined, folk);
   const side = (n: number) => (sides === 'left' ? 0 : sides === 'right' ? 1 : ((i + n) % 2) as 0 | 1);
-  const powers = bot === BOTS.Hands || bot === BOTS.Keen;
+  const chase = bot === BOTS.Chaser || bot === BOTS.Solo, powers = bot === BOTS.Hands || bot === BOTS.Sloppy || bot === BOTS.Careless || bot === BOTS.Keen || chase;
   while (s.phase === 'build') {
     s = bot(s);
     if (keeper !== 'none' && bot !== BOTS.Idle) s = keeping(s, keeper, side);
-    s = actSiege(s, { type: 'wave', ...(powers ? { moves: hands(s) } : {}) }).state;
+    if (!on) { s = actSiege(s, { type: 'wave', ...(powers ? { moves: hands(s, chase) } : {}) }).state; continue; }
+    // Watched: what gets through is told apart by kind, and moths out of caterpillars from the rest (':h').
+    const w = startWave(s), moves = powers ? hands(s, chase) : [], through: Record<string, number> = {};
+    for (let k = 0; !w.done;) {
+      while (k < moves.length && moves[k]!.tick <= w.tick) moveNow(w, moves[k++]!);
+      const before = w.mobs;
+      stepWave(w);
+      if (w.leaked) for (const m of before) if (m.hp > 0 && !w.mobs.includes(m) && !w.events.some((e) => e.t === 'duck')) { const key = `${m.kind}${m.route && PESTS[m.kind].moves === 'flies' ? ':h' : ''}`; through[key] = (through[key] ?? 0) + biteOf(m.kind, m.giant); }
+    }
+    s = finishWave(s, w).state;
+    on.seen(w, s, through);
+    if (s.phase === 'won' && on.to > 20) s = act(s, { type: 'playon' });
+    if (s.wave > on.to) break;
   }
   return s;
 }

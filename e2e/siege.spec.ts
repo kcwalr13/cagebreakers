@@ -189,7 +189,7 @@ test('Garden Siege: hexagons, rock and rabbit holes, looking closer, and leaving
   await p.getByRole('button', { name: 'Zoom in' }).click();
   await shot(p, t.outputPath('siege-10-hex-zoom.png'));
   await noSmallButtons(p);
-  await tapSquare(p, 11, 8, W);
+  await tapSquare(p, 13, 8, W);
   expect((await kinds(p)).length).toBe(9);
   await p.getByRole('button', { name: 'Zoom out' }).click();
   const box = (await p.locator('.siege-board').boundingBox())!;
@@ -201,8 +201,8 @@ test('Garden Siege: hexagons, rock and rabbit holes, looking closer, and leaving
   await shot(p, t.outputPath('siege-11-hex.png'));
 
   // The Warren: nothing grows on a rabbit hole.
-  await G(p, '(g) => { g.start("WRRN42", "warren"); g.act({ type: "keeper", kind: "badger" }); g.coins(99); g.act({ type: "unlock", element: "water" }); for (let k = 0; k < 12; k++) if (k !== 2) g.act({ type: "plant", cell: 12 * 12 + k }); }');
-  await tapSquare(p, 2, 2, 12);
+  await G(p, '(g) => { g.start("WRRN42", "warren"); g.act({ type: "keeper", kind: "badger" }); g.coins(99); g.act({ type: "unlock", element: "water" }); for (let k = 0; k < 12; k++) if (k !== 0) g.act({ type: "plant", cell: 11 * 12 + k }); }');
+  await tapSquare(p, 10, 5, 12);
   await expect(info(p)).toContainText('abbit hole');
   await shot(p, t.outputPath('siege-12-warren.png'));
 

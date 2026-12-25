@@ -7,7 +7,7 @@ import { useRef } from 'preact/hooks';
 import {
   AIMS, type Aim, DEFENDERS, type DefenderId, PESTS, POWERS, POWER_IDS, SEASON_WAVES, SHED_EFFECT, SHED_IDS, SIEGE,
 } from '../../content/siege';
-import { type Placed, type SiegeState, costOf, folkOf, growthsOf, honeyOf, improvePrice, interestOn, maxLevel, refundOf, unlockPrice } from '../../core/siege/run';
+import { type Placed, type SiegeState, costOf, folkOf, growthsOf, honeyOf, improvePrice, interestOn, maxLevel, pathWithin, refundOf, unlockPrice } from '../../core/siege/run';
 import { fieldOf } from '../../core/siege/field';
 import { type Stats, type Strike, isNight, statsOf } from '../../core/siege/stats';
 import { Icon } from '../Icon';
@@ -107,6 +107,9 @@ export function StatBlock({ kind, st, level = 0, best }: { kind: DefenderId; st:
 export const EffectList = ({ list, note }: { list: { text: string }[]; note?: string | undefined }) =>
   (list.length ? <>{note ? <p class="gs-effects-note">{note}</p> : null}<ul class="gs-effects">{list.map((e) => <li key={e.text}>{e.text}.</li>)}</ul></> : null);
 
+/** How much of the path a spot gets to strike, so that good spots can be told from poor ones. */
+export const reaches = (s: SiegeState, cell: number, range: number) => { const n = pathWithin(s, cell, range); return `${n} path ${n === 1 ? 'tile' : 'tiles'} in range`; };
+
 /** The dock's top line: what just happened, what's in hand, or what to do next. */
 function Info({ s, sel }: { s: SiegeState; sel: Placed | null }) {
   const m = siegeMessage.value, last = lastWaves.value, w = live.value, kind = brush.value;
@@ -117,7 +120,11 @@ function Info({ s, sel }: { s: SiegeState; sel: Placed | null }) {
     text = <>Pests: {w.coming ? <><b>{w.coming}</b> on the way, </> : null}<b>{w.about}</b> in the garden, <b>{w.stopped}</b> defeated{w.eaten ? <span class="warn">. {w.eaten} {w.eaten === 1 ? 'seedling' : 'seedlings'} lost</span> : null}</>;
   } else if (preview) {
     const d = DEFENDERS[preview], cell = sel?.cell ?? 0;
-    text = <>{preview === 'hive' ? <><span class="gs-info-name">{d.name}.</span> {d.text}</> : <span class="gs-info-one"><span class="gs-info-name">{d.name}.</span> {d.role}.</span>}{preview !== 'hive' ? <StatTags kind={preview} st={statsOf({ ...s, placed: s.placed.map((p) => (p.id === sel?.id ? { ...p, kind: preview, level: 0 } : p)) }, { id: sel?.id ?? -1, kind: preview, level: 0, cell })} /> : null}</>;
+    if (preview === 'hive') text = <><span class="gs-info-name">{d.name}.</span> {d.text}</>;
+    else {
+      const st = statsOf({ ...s, placed: s.placed.map((p) => (p.id === sel?.id ? { ...p, kind: preview, level: 0 } : p)) }, { id: sel?.id ?? -1, kind: preview, level: 0, cell });
+      text = <><span class="gs-info-one"><span class="gs-info-name">{d.name}.</span> {reaches(s, cell, st.range)}.</span><StatTags kind={preview} st={st} /></>;
+    }
   } else if (moving.value !== null && sel) {
     text = <><span class="gs-info-name">{DEFENDERS[sel.kind].name}.</span> Tap any bramble to move it there for free.</>;
   } else if (leading.value && s.keeper) {
@@ -126,7 +133,7 @@ function Info({ s, sel }: { s: SiegeState; sel: Placed | null }) {
   } else if (sel) {
     const d = DEFENDERS[sel.kind], honey = d.levels[sel.level]!.honey;
     more = () => (sheet.value = { kind: 'siege-piece', id: sel.id });
-    text = <><span class="gs-info-one"><span class="gs-info-name">{d.name}.</span> {sel.kind === 'hive' ? `Earns ${honey} coins after every wave.` : sel.kind === 'bramble' ? 'Pick what it grows into:' : sel.dealt ? `Dealt ${sel.dealt} damage last wave.` : `${d.role}.`}</span>
+    text = <><span class="gs-info-one"><span class="gs-info-name">{d.name}.</span> {sel.kind === 'hive' ? `Earns ${honey} coins after every wave.` : sel.kind === 'bramble' ? 'Pick what it grows into:' : sel.dealt ? `Dealt ${sel.dealt} damage last wave.` : `${reaches(s, sel.cell, statsOf(s, sel).range)}.`}</span>
       <StatTags st={statsOf(s, sel)} kind={sel.kind} level={sel.level} /></>;
   } else if (kind !== 'bramble') {
     const d = DEFENDERS[kind];

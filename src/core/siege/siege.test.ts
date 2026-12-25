@@ -3,18 +3,19 @@ import {
   DEFENDERS, type DefenderId, ELDERS, ELEMENT_IDS, GIFT, GREATS, GIFTS, GIFT_IDS, PESTS, POWERS, type PestId, SEASON, SEASON_WAVES, SHED, SHED_EFFECT, SIEGE, SKILLS, SKILL_IDS,
 } from '../../content/siege';
 import { BRANCHES, FOLK, FOLK_IDS, GRAFTS, RULE, graftsOf } from '../../content/siege-folk';
-import { MAPS } from '../../content/siege-maps';
+import { MAPS, OLD_MAPS, gardenOf } from '../../content/siege-maps';
 import { distances, fieldOf, groundRoute, hopOf, walkOf, walksOf } from './field';
 import {
-  type SiegeAction, type SiegeState, actSiege, bonusOf, growthsOf, honeyOf, hybridOf, improvePrice, interestOn, migrateSiege, newSiege, offerFor, plantBlocker, refundOf, siegeScore, startWave,
+  type SiegeAction, type SiegeState, actSiege, bonusOf, growthsOf, honeyOf, hybridOf, improvePrice, interestOn, migrateSiege, newSiege, offerFor, pathWithin, plantBlocker, refundOf, siegeScore, startWave,
   unlockPrice, walksNow,
 } from './run';
-import { type WaveMove, type WaveSim, biteOf, callCoins, canCall, giftAfter, isUnder, layersOf, mobAt, callReady, moveNow, powerReady, runWave, stepWave } from './sim';
+import { type WaveMove, type WaveSim, biteOf, callCoins, canCall, giftAfter, isUnder, layersOf, mobAt, callReady, isAloft, isCrossing, moveNow, powerReady, runWave, stepWave } from './sim';
 import { bestEver, dailySeason, emptyBook, medals, meet, migrateBook, recordSeason } from './book';
 import { KEEPER, KEEPERS, KEEPER_IDS, type KeeperId } from '../../content/keepers';
+import { tidyMazes } from '../../../lab/mazes';
 import { choiceOf, knackOf, learnedFor, levelOf, traitsOf } from './keeper';
 import { type Standing, isNight, statsOf, strikeOf } from './stats';
-import { strengthAt, toughness, waveOf, waveQueue } from './waves';
+import { grownBy, strengthAt, toughness, waveOf, waveQueue } from './waves';
 
 const act = (s: SiegeState, a: SiegeAction) => { const r = actSiege(s, a); expect(r.reason ?? null).toBe(null); return r.state; };
 /** The next wave, taking the first gift on offer if there is one. */
@@ -115,6 +116,14 @@ describe('the pests', () => {
     expect(groundRoute(kitchen, hop).leaps!.filter(Boolean)).toHaveLength(1);
     expect(hop.some((c) => thin.has(c))).toBe(false);
     expect(hopOf(kitchen, thick)).toHaveLength(walkOf(kitchen, thick)!.length);
+    // Only so many leaps each: with walls all the way down, it takes the ones that save it the most and walks the rest.
+    const maze = new Set([1, 3, 5, 7, 9, 11, 13].flatMap((row, i) => wall(row, i % 2 ? 0 : W - 1, 1).map((p) => p.cell)));
+    const lengths = [0, 1, 2, 9].map((n) => hopOf(kitchen, maze, 0, n)!.length);
+    expect(lengths[0]).toBe(walkOf(kitchen, maze)!.length);
+    expect(lengths[1]).toBeLessThan(lengths[0]!); expect(lengths[2]).toBeLessThan(lengths[1]!); expect(lengths[3]).toBeLessThan(lengths[2]!);
+    const twice = hopOf(kitchen, maze, 0, SIEGE.leaps)!;
+    expect(groundRoute(kitchen, twice).leaps!.filter(Boolean)).toHaveLength(SIEGE.leaps);
+    expect(twice.length).toBeGreaterThan(lengths[0]! * 0.5);
     // With nothing in the way it just walks, on every garden.
     for (const m of MAPS) { const f = fieldOf(m); expect(hopOf(f, new Set())!.length).toBe(distances(f, new Set())[f.entries[0]!]! + 1); }
   });
@@ -128,16 +137,42 @@ describe('the pests', () => {
     expect(runWave(only(standing([...beside('hedgehog', 2, [2, 4, 6, 8, 10]), ...beside('hedgehog', 2, [2, 4, 6, 8, 10], mid - 1, 11)]), 'mole')).stopped).toBe(1);
   });
 
-  it('take off: a moth flies out of a stopped caterpillar, from where it was stopped', () => {
-    // Frogs near the gap stop the caterpillar, and can't reach the moth.
-    const w = only(standing([...beside('frog', 2, [3, 4, 5, 6]), ...beside('frog', 2, [3, 4, 5, 6], mid - 1, 11)]), 'caterpillar');
-    while (!w.done && !w.mobs.some((m) => m.kind === 'moth')) stepWave(w);
-    const moth = w.mobs.find((m) => m.kind === 'moth')!;
-    expect(mobAt(w, moth).y).toBeLessThan(6);
-    expect(mobAt(w, moth).y).toBeGreaterThan(0.5);
-    runWave(w);
-    expect(w.leaked).toBe(1);
-    expect(w.waves[0]!.got).toEqual({ moth: 1 });
+  it('take off: a moth comes out of a stopped caterpillar, and sits where it is before it can fly', () => {
+    const hatch = (placed: Standing[]) => { const w = only(standing(placed), 'caterpillar'); while (!w.done && !w.mobs.some((m) => m.kind === 'moth')) stepWave(w); return w; };
+    // Frogs can't reach what flies, but they can strike a moth that hasn't taken off yet.
+    const w = hatch([...beside('frog', 2, [3, 4, 5, 6]), ...beside('frog', 2, [3, 4, 5, 6], mid - 1, 11)]);
+    const moth = w.mobs.find((m) => m.kind === 'moth')!, at = mobAt(w, moth);
+    expect(at.y).toBeLessThan(6);
+    expect(at.y).toBeGreaterThan(0.5);
+    expect(isAloft(w, moth)).toBe(false);
+    stepWave(w);
+    expect(mobAt(w, moth)).toEqual(at);
+    expect(runWave(w).leaked).toBe(0);
+    // With nothing near enough to strike it in time, it's away, and out of a frog's reach.
+    const away = hatch(beside('frog', 2, [3, 4, 5, 6]));
+    const sitting = away.mobs.find((m) => m.kind === 'moth')!;
+    away.towers.forEach((t) => { t.wakes = away.tick + SIEGE.takeOff / SIEGE.tick; });
+    for (let i = 0; i < SIEGE.takeOff / SIEGE.tick; i++) stepWave(away);
+    expect(isAloft(away, sitting)).toBe(true);
+    runWave(away);
+    expect(away.waves[0]!.got).toEqual({ moth: 1 });
+  });
+
+  it('are slowed by the maze even when they pass it by: flying over it, and digging under it', () => {
+    const maze = [1, 3, 5, 7, 9, 11, 13].flatMap((row, i) => wall(row, i % 2 ? 0 : W - 1, 1 + i * W)).map((p) => ({ ...p, kind: 'hive' as const }));
+    for (const kind of ['moth', 'mole'] as const) {
+      const bare = runWave(only(standing([]), kind)), over = only(standing(maze), kind);
+      let crossing = 0;
+      while (!over.done) { stepWave(over); if (over.mobs[0] && isCrossing(over, over.mobs[0])) crossing++; }
+      expect(over.tick, kind).toBeGreaterThan(bare.tick * 1.35);
+      expect(crossing, kind).toBeGreaterThan(bare.tick * 0.5);
+    }
+    expect(only(standing([]), 'slug').planted.size).toBe(0);
+  });
+
+  it('that pass the maze by grow less from wave to wave than those that walk it', () => {
+    for (const p of Object.values(PESTS)) expect(p.grows ?? 1, p.id).toBeLessThanOrEqual(1);
+    for (const p of Object.values(PESTS)) if (p.moves !== 'walks') expect(grownBy(p.id, toughness(20)), p.id).toBeLessThan(toughness(20)); else expect(grownBy(p.id, 50), p.id).toBe(50);
   });
 
   it('shield: pests close to a shield bug shrug off light strikes', () => {
@@ -546,6 +581,13 @@ describe('keepers', () => {
       const plain = traitsOf(k, 4, []);
       for (const x of KEEPERS[k].skills.flat()) expect(traitsOf(k, 4, [x.id]), x.id).not.toEqual(plain);
     }
+    // Pests outgrow a keeper many times over: they help the garden, and can't stand in for it.
+    for (const k of KEEPER_IDS) {
+      const at = (level: number) => traitsOf(k, level, []).harm, last = KEEPER.levels.length + 1;
+      expect(at(last) / at(1)).toBeLessThan(toughness(20) / 20);
+      expect(at(last + 1) / at(last)).toBeCloseTo(KEEPER.late, 5);
+      expect(KEEPER.late).toBeLessThan(SIEGE.endlessTougher);
+    }
     expect(traitsOf('badger', 1, [], ['tea']).callRest).toBeCloseTo(KEEPERS.badger.traits.callRest * GIFT.tea);
     expect(traitsOf('tortoise', 1, [], ['boots']).stride).toBeCloseTo(KEEPERS.tortoise.traits.stride * 2);
   });
@@ -669,6 +711,23 @@ describe('the gardens', () => {
     }
   });
 
+  it('take a tidy maze: walls on every other row, with rock, ponds and rich soil on them, and mud and holes between', () => {
+    for (const m of MAPS) {
+      const f = fieldOf(m);
+      expect(f.h % 2, m.id).toBe(1);
+      f.terrain.forEach((t, c) => {
+        const onWall = f.rowOf(c) % 2 === 1;
+        if (t === 'mud' || t === 'hole') expect(onWall, `${m.id} ${t} at ${f.rowOf(c)},${f.colOf(c)}`).toBe(false);
+        if (t === 'pond' || t === 'rich') expect(onWall, `${m.id} ${t} at ${f.rowOf(c)},${f.colOf(c)}`).toBe(true);
+      });
+      // Nearly every tile between the walls is walked.
+      const between = f.terrain.filter((_, c) => f.rowOf(c) % 2 === 0).length;
+      expect(tidyMazes(f, false)[0]!.way, m.id).toBeGreaterThan(between * 0.75);
+      expect(OLD_MAPS.filter((o) => o.of === m.id), m.id).toHaveLength(1);
+      expect(gardenOf(`${m.id}~1`)).toBe(m);
+    }
+  });
+
   it('give hexagons six neighbours in the middle, squares four', () => {
     const hex = fieldOf('meadow');
     expect(hex.nbrs[hex.cellAt(4, 4)]).toHaveLength(6);
@@ -693,12 +752,13 @@ describe('the gardens', () => {
 
   it('drop pests that step on a rabbit hole out of its partner, once, out of reach underground', () => {
     const f = fieldOf('warren');
-    // On an open lawn the way misses every hole.
+    // With nothing planted the way misses both holes.
     expect(walkOf(f, new Set())!.some((c) => f.terrain[c] === 'hole')).toBe(false);
-    // A wall across row 12 with its gap over a low hole: pests drop in, come up near the top, and walk down again.
-    const low = f.cellAt(13, 2), high = f.holeTo[low]!;
-    expect(f.rowOf(high)).toBe(2);
-    const wall = new Set(Array.from({ length: f.w }, (_, k) => f.cellAt(12, k)).filter((c) => c !== f.cellAt(12, 2)));
+    // Two walls that lead the way over the low hole: pests drop in, come up at the top, and walk down again.
+    const low = f.terrain.lastIndexOf('hole'), high = f.holeTo[low]!;
+    expect(f.rowOf(high)).toBe(0);
+    const across = (row: number, gap: number) => Array.from({ length: f.w }, (_, k) => f.cellAt(row, k)).filter((c) => c !== f.cellAt(row, gap) && f.plantable(c));
+    const wall = new Set([...across(9, f.w - 1), ...across(11, 0)]);
     const walk = walkOf(f, wall)!;
     const at = walk.indexOf(low);
     expect(walk[at + 1]).toBe(high);
@@ -724,9 +784,13 @@ describe('the gardens', () => {
     expect(slow.tick).toBeGreaterThan(Math.ceil(len / PESTS.slug.speed / SIEGE.tick) + 2);
     // Rich soil and the pond bank.
     const rich = f.terrain.indexOf('rich');
-    const bank = rich; // the Water Garden's rich soil sits on the ponds' banks
-    const on = (kind: DefenderId) => { const g = standing([{ id: 1, kind, level: 0, cell: bank }], { map: 'water' }); return statsOf(g, g.placed[0]!); };
-    expect(on('frog').range).toBeCloseTo(DEFENDERS.frog.levels[0]!.range + SIEGE.richReach);
+    const bank = f.terrain.findIndex((t, c) => t === 'lawn' && f.nbrs[c]!.some((n) => f.terrain[n] === 'pond') && f.rowOf(c) % 2 === 1);
+    const on = (kind: DefenderId, cell = bank) => { const g = standing([{ id: 1, kind, level: 0, cell }], { map: 'water' }); return statsOf(g, g.placed[0]!); };
+    expect(on('hedgehog', rich).harm).toBeCloseTo(DEFENDERS.hedgehog.levels[0]!.damage * SIEGE.richHarm);
+    // A spot in the middle of a maze sees more of the way than one in the corner.
+    const g = standing([...beside('bramble', 0, [2, 4])]);
+    expect(pathWithin(g, cellAt(3, mid), 2)).toBeGreaterThan(pathWithin(g, cellAt(1, 0), 2));
+    expect(on('frog', rich).range).toBeCloseTo(DEFENDERS.frog.levels[0]!.range + SIEGE.richReach);
     expect(on('frog').harm).toBeCloseTo(DEFENDERS.frog.levels[0]!.damage * SIEGE.pondBoost);
     expect(on('hedgehog').harm).toBe(DEFENDERS.hedgehog.levels[0]!.damage);
   });
@@ -750,17 +814,24 @@ describe('the gardens', () => {
   it('reads older saves: before gardens as the Kitchen Garden, before levels as a Gardener', () => {
     const v2 = { ...newSiege('OLDOLD'), v: 2 } as Record<string, unknown>;
     delete v2.map;
-    expect(migrateSiege(v2)).toMatchObject({ v: 6, folk: null, grafts: [], map: 'kitchen', skill: 'gardener', gifts: [], keeper: null });
+    expect(migrateSiege(v2)).toMatchObject({ v: 7, folk: null, grafts: [], map: 'kitchen~1', skill: 'gardener', gifts: [], keeper: null });
     const v3 = { ...newSiege('OLDOLD', 'x', 'warren'), v: 3 } as Record<string, unknown>;
     for (const k of ['skill', 'gifts', 'offer', 'swaps', 'endless', 'wonWith']) delete v3[k];
-    expect(migrateSiege(v3)).toMatchObject({ v: 6, folk: null, grafts: [], map: 'warren', skill: 'gardener', gifts: [], offer: null, swaps: 1 });
+    expect(migrateSiege(v3)).toMatchObject({ v: 7, folk: null, grafts: [], map: 'warren~1', skill: 'gardener', gifts: [], offer: null, swaps: 1 });
     // One from before keepers keeps everything else, and can still choose one, who has caught up a little.
     const v4 = { ...newSiege('OLDOLD', 'x', 'warren', 'master'), v: 4, wave: 9, coins: 77 } as Record<string, unknown>;
     delete v4.keeper;
     const now = migrateSiege(v4)!;
-    expect(now).toMatchObject({ v: 6, folk: null, grafts: [], map: 'warren', skill: 'master', wave: 9, coins: 77, keeper: null });
+    expect(now).toMatchObject({ v: 7, folk: null, grafts: [], map: 'warren~1', skill: 'master', wave: 9, coins: 77, keeper: null });
     expect(levelOf(act(now, { type: 'keeper', kind: 'fox' }).keeper!.learned)).toBeGreaterThan(1);
     expect(migrateSiege(newSiege('NEWNEW'))).toEqual(newSiege('NEWNEW'));
+    // One from before the gardens were redrawn goes on in the garden it was planted in; a new one there gets the new garden.
+    const v6 = migrateSiege({ ...newSiege('OLDOLD', 'x', 'water'), v: 6, wave: 5 })!;
+    expect(v6).toMatchObject({ v: 7, map: 'water~1', wave: 5 });
+    expect(fieldOf(v6.map).h).toBe(17);
+    expect(migrateSiege(v6)).toEqual(v6);
+    expect(newSiege('NEWNEW', 'x', v6.map).map).toBe('water');
+    expect(recordSeason(emptyBook(), { ...v6, phase: 'won' }).marks).toHaveProperty('water');
     expect(migrateSiege({ v: 1, placed: [] })).toBe(null);
     expect(distances(kitchen, new Set())[ENTRY]).toBe(H - 1);
   });
@@ -808,8 +879,8 @@ describe('the economy', () => {
 
   it('makes sharper thorns stop a slug that plain brambles only scratch', () => {
     const lane = beside('bramble', 0, [2, 3, 4]);
-    const plain = runWave(only(standing(lane, { wave: 8 }), 'slug'));
-    const sharp = runWave(only(standing(lane, { wave: 8, shed: { compost: 0, thorns: 3, frame: 0, can: 0 } }), 'slug'));
+    const plain = runWave(only(standing(lane, { wave: 6 }), 'slug'));
+    const sharp = runWave(only(standing(lane, { wave: 6, shed: { compost: 0, thorns: 3, frame: 0, can: 0 } }), 'slug'));
     expect(plain.leaked).toBe(1);
     expect(sharp.stopped).toBe(1);
   });
@@ -1013,7 +1084,7 @@ describe('folk', () => {
     for (const f of FOLK_IDS) for (let i = 0; i < 40; i++) for (const id of offerFor({ ...led(f), seed: `S${i}` })) expect([undefined, f]).toContain(GIFTS[id].folk);
     const v5 = { ...newSiege('OLDOLD'), v: 5, elements: ['water'], wave: 6 } as Record<string, unknown>;
     delete v5.folk; delete v5.grafts;
-    expect(migrateSiege(v5)).toMatchObject({ v: 6, folk: 'wild', grafts: [], elements: ['water'], wave: 6 });
+    expect(migrateSiege(v5)).toMatchObject({ v: 7, folk: 'wild', grafts: [], elements: ['water'], wave: 6 });
     // One where nothing's been chosen yet can still choose.
     expect(migrateSiege({ ...v5, elements: [], wave: 1 })!.folk).toBe(null);
   });

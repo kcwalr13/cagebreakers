@@ -44,9 +44,10 @@ const KEYS = Object.keys(KEEPERS.badger.traits) as (keyof Traits)[];
 /** A keeper's numbers at a level with their skills (what each sets, then adds, then multiplies) and the season's gifts. */
 export function traitsOf(kind: KeeperId, level: number, skills: readonly string[], gifts: readonly GiftId[] = []): Traits {
   const t: Traits = { ...KEEPERS[kind].traits };
-  t.harm *= KEEPER.harm ** (level - 1);
-  t.spirit *= KEEPER.toughness ** (level - 1);
-  t.auraScratch *= level;
+  const full = Math.min(level - 1, KEEPER.levels.length), late = KEEPER.late ** (level - 1 - full);
+  t.harm *= KEEPER.harm ** full * late;
+  t.spirit *= KEEPER.toughness ** full * late;
+  t.auraScratch *= full + 1;
   for (const id of skills) {
     const k = knackOf(kind, id);
     if (!k) continue;

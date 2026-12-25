@@ -3,13 +3,13 @@
  * drawn over the still garden (scene.ts) on one canvas. The stage only shows what it's given: it asks
  * the simulation where everything is, and never decides anything.
  */
-import { DEFENDERS, PESTS, POWERS, type PestId, type PowerId } from '../../content/siege';
+import { DEFENDERS, PESTS, POWERS, type PestId, type PowerId, SIEGE } from '../../content/siege';
 import type { FolkDefenderId } from '../../content/siege-folk';
 import { KEEPERS, type KeeperId, type Traits } from '../../content/keepers';
 import { type KeeperNow, choiceOf, levelOf, traitsOf } from '../../core/siege/keeper';
 import { type Field, type Pt, airRoute, groundRoute, headingAt, hopOf, pointAt } from '../../core/siege/field';
 import type { Placed, SiegeState } from '../../core/siege/run';
-import { type Mob, type SiegeEvent, type Tower, type WaveSim, isUnder, mobLeap, routeFor } from '../../core/siege/sim';
+import { type Mob, type SiegeEvent, type Tower, type WaveSim, isAloft, isCrossing, isUnder, mobLeap, routeFor } from '../../core/siege/sim';
 import { statsOf } from '../../core/siege/stats';
 import { type Ctx, SPRITE_BOX, STILL, mix, sprite } from './art';
 import { TOP, CELL, ELEMENT_COLOUR, MOONLIT, type Geo, type Look, X, Y, bedSpots, drawGround, drawHedges, geoOf, hash, sproutAt, tilePath } from './scene';
@@ -366,7 +366,7 @@ export class Stage {
     if (o.hops) {
       const blocked = new Set(o.s.placed.map((p) => p.cell));
       f.entries.forEach((_, e) => {
-        const hop = hopOf(f, blocked, e);
+        const hop = hopOf(f, blocked, e, SIEGE.leaps);
         if (!hop) return;
         const r = groundRoute(f, hop);
         r.leaps!.forEach((leap, i) => {
@@ -533,7 +533,7 @@ export class Stage {
     }
     const order = [...w.mobs].sort((a, b) => Number(PESTS[a.kind].moves === 'flies') - Number(PESTS[b.kind].moves === 'flies') || at.get(a)!.y - at.get(b)!.y);
     for (const m of order) {
-      const pest = PESTS[m.kind], p = at.get(m)!, route = routeFor(w, m), flies = pest.moves === 'flies';
+      const pest = PESTS[m.kind], p = at.get(m)!, route = routeFor(w, m), flies = isAloft(w, m);
       if (isUnder(w, m)) {
         // Only a ripple of earth shows where a pest is under the ground.
         if (pest.moves === 'digs') {
@@ -555,7 +555,12 @@ export class Stage {
       if (m.slowUntil > w.tick) { g.fillStyle = 'rgba(96,170,215,.45)'; g.beginPath(); g.arc(p.x, p.y - lift, half * 1.12, 0, TAU); g.fill(); }
       if (m.venomUntil > w.tick) { g.fillStyle = 'rgba(120,190,60,.45)'; g.beginPath(); g.arc(p.x, p.y - lift, half * 1.12, 0, TAU); g.fill(); }
       if (m.markUntil > w.tick) { g.strokeStyle = '#F07A3A'; g.lineWidth = 2.4; g.setLineDash([4, 4]); g.lineDashOffset = breeze * 0.03; g.beginPath(); g.arc(p.x, p.y - lift, half * 1.22, 0, TAU); g.stroke(); g.setLineDash([]); }
-      const stride = flies ? (w.tick * 0.11 + o.ahead * 0.11 + m.id * 0.3) % 1 : (p.d * (m.kind === 'aphid' ? 2.2 : 1.3) + m.id * 0.37) % 1;
+      // Leaves shaken loose where a flying pest pushes through what's planted under it.
+      if (flies && !this.calm && isCrossing(w, m)) for (let i = 0; i < 3; i++) {
+        const q = (breeze * 0.0016 + i / 3 + m.id * 0.37) % 1, a = i * 2.1 + m.id;
+        g.fillStyle = look.hedge[3]; g.globalAlpha = 0.9 * (1 - q); g.beginPath(); g.ellipse(p.x + Math.cos(a) * (8 + q * 14), p.y + 4 + Math.sin(a) * 6 + q * 8, 3.4, 1.8, a + q * 4, 0, TAU); g.fill(); g.globalAlpha = 1;
+      }
+      const stride = m.lands > w.tick ? 0.5 : flies ? (w.tick * 0.11 + o.ahead * 0.11 + m.id * 0.3) % 1 : (p.d * (m.kind === 'aphid' ? 2.2 : 1.3) + m.id * 0.37) % 1;
       g.save(); g.translate(p.x, p.y - lift); g.rotate(turned);
       g.drawImage(sprite(m.kind, size * px, stride, 0, up > 0 ? 0.5 : 0, raging), -size / 2, -size / 2, size, size);
       if (w.tick - m.hurt <= 2 && !this.calm) { g.globalAlpha = 0.55; g.globalCompositeOperation = 'lighter'; g.drawImage(sprite(m.kind, size * px, stride, 0, up > 0 ? 0.5 : 0, raging), -size / 2, -size / 2, size, size); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }

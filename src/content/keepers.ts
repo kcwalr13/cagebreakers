@@ -106,9 +106,14 @@ export const KEEPER = {
   /** What a keeper has to learn, all told, to reach each level from 2. Past the last, each `beyond` more is a level. */
   levels: [8, 42, 115, 230, 390, 590] as readonly number[],
   beyond: 270,
-  /** Harm and spirit multiply by these at each level. */
-  harm: 1.42,
-  toughness: 1.24,
+  /**
+   * Harm and spirit multiply by these at each level: enough to keep up through the season, not to carry it. Pests grow far
+   * faster, so it's the defenders and the maze that win the late waves, and a keeper is there to help them. Past the last
+   * level with a skill, they grow by `late` instead.
+   */
+  harm: 1.25,
+  toughness: 1.2,
+  late: 1.05,
   /** Keepers learn from every pest stopped this close to them, whoever stopped it, and this share as much from one stopped further off. */
   learnRange: 3,
   learnFar: 0.6,
@@ -143,7 +148,7 @@ export const KEEPERS: Record<KeeperId, Keeper> = {
     id: 'badger', name: 'Bramwell', animal: 'Badger', they: 'he', role: 'Tank',
     text: 'Stands on the path and blocks several pests at a time, including moles. Brambles near him deal more damage.',
     call: { name: 'Roar', text: 'Stuns every pest within 2.4 tiles for 2.5s.' },
-    traits: { ...base, harm: 7, every: 0.9, range: 2.1, targets: 3, spirit: 115, holds: 2, grip: 0.3, air: 1, auraRange: 2, auraScratch: 2, bossHold: 0.45, stride: 2.2, pierce: 1, digs: 1, callRange: 2.4, callFor: 2.5, callRest: 26 },
+    traits: { ...base, harm: 2.8, every: 0.9, range: 2.1, targets: 3, spirit: 115, holds: 2, grip: 0.3, air: 1, auraRange: 2, auraScratch: 2, bossHold: 0.45, stride: 2.2, pierce: 1, digs: 1, callRange: 2.4, callFor: 2.5, callRest: 26 },
     skills: [
       [
         { id: 'broadback', name: 'Broad back', text: 'Blocks 2 more pests. Hits 2 more targets.', add: { holds: 2, targets: 2 } },
@@ -171,7 +176,7 @@ export const KEEPERS: Record<KeeperId, Keeper> = {
     id: 'fox', name: 'Vesper', animal: 'Fox', they: 'she', role: 'Boss hunter', strongest: true,
     text: 'Chases down the strongest pest near where you send her. Her normal attacks can\'t hit air, but Pounce can.',
     call: { name: 'Pounce', text: 'Deals 8× her damage to the strongest pest on the map.' },
-    traits: { ...base, harm: 8, every: 1.1, range: 1.1, spirit: 48, holds: 1, stride: 4.2, roams: 2.4, callHarm: 8, callRest: 22, pierce: 1 },
+    traits: { ...base, harm: 4.3, every: 1.1, range: 1.1, spirit: 48, holds: 1, stride: 4.2, roams: 2.4, mark: 0.15, markFor: 3, callHarm: 8, callRest: 22, pierce: 1 },
     skills: [
       [
         { id: 'quickfeet', name: 'Quick feet', text: '+35% attack speed.', times: { every: 0.74 } },
@@ -199,7 +204,7 @@ export const KEEPERS: Record<KeeperId, Keeper> = {
     id: 'robin', name: 'Pip', animal: 'Robin', they: 'she', role: 'Support', wings: true,
     text: 'Her song raises the damage of nearby defenders. She flies, so she can\'t block pests.',
     call: { name: 'Dawn chorus', text: 'All your defenders get +50% attack speed for 5s.' },
-    traits: { ...base, harm: 3, every: 0.7, range: 2.4, spirit: 34, holds: 0, stride: 3.6, air: 2, auraRange: 2.2, auraHarm: 0.16, callFor: 5, callHarm: 0.5, callRest: 30 },
+    traits: { ...base, harm: 1.8, every: 0.7, range: 2.4, spirit: 34, holds: 0, stride: 3.6, air: 2, auraRange: 2.2, auraHarm: 0.2, callFor: 5, callHarm: 0.5, callRest: 30 },
     skills: [
       [
         { id: 'carrying', name: 'Carrying voice', text: '+1 song range.', add: { auraRange: 1 } },
@@ -210,7 +215,7 @@ export const KEEPERS: Record<KeeperId, Keeper> = {
         { id: 'briarsong', name: 'Briar song', text: 'Her song also gives brambles +6 damage, and they ignore armor.', set: { auraScratch: 6 } },
       ],
       [
-        { id: 'fullvoice', name: 'Full voice', text: 'Her song gives another +16% damage.', add: { auraHarm: 0.16 } },
+        { id: 'fullvoice', name: 'Full voice', text: 'Her song gives another +20% damage.', add: { auraHarm: 0.2 } },
         { id: 'mobbing', name: 'Mobbing', text: 'Slows targets by 40% for 2s.', set: { slow: 0.6, slowFor: 2 } },
       ],
       [
@@ -227,7 +232,7 @@ export const KEEPERS: Record<KeeperId, Keeper> = {
     id: 'tortoise', name: 'Old Moss', animal: 'Tortoise', they: 'he', role: 'Splash damage',
     text: 'Slow, but his long-range attacks hit a whole group of pests at once. He can also block a pest.',
     call: { name: 'Old roots', text: 'Stuns every pest within 3 tiles for 3s.' },
-    traits: { ...base, harm: 4.5, every: 2, range: 2.6, spirit: 95, holds: 1, stride: 0.8, splash: 1.1, air: 1, pierce: 1, callRange: 3, callFor: 3, callRest: 32 },
+    traits: { ...base, harm: 2.7, every: 2, range: 2.6, spirit: 95, holds: 1, stride: 0.8, splash: 1.1, slow: 0.8, slowFor: 1.5, air: 1, pierce: 1, callRange: 3, callFor: 3, callRest: 32 },
     skills: [
       [
         { id: 'mossy', name: 'Moss underfoot', text: 'Slows targets by 50% for 2s.', set: { slow: 0.5, slowFor: 2 } },

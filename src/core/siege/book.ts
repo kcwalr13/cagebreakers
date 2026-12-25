@@ -5,7 +5,7 @@
 import { type PestId, PESTS, SKILL_IDS, type SkillId, skillById } from '../../content/siege';
 import { KEEPER_IDS, type KeeperId } from '../../content/keepers';
 import { FOLK, FOLK_IDS, type FolkId } from '../../content/siege-folk';
-import { MAPS } from '../../content/siege-maps';
+import { MAPS, gardenOf } from '../../content/siege-maps';
 import { stream } from '../rng';
 import { type SiegeState, siegeScore } from './run';
 
@@ -55,11 +55,11 @@ export function recordSeason(was: SiegeBook, s: SiegeState): SiegeBook {
 function recordMark(book: SiegeBook, s: SiegeState): SiegeBook {
   const score = siegeScore(s), won = s.phase === 'won' || s.endless;
   if (s.day) return { ...book, days: { ...book.days, [s.day]: Math.max(book.days[s.day] ?? 0, score.total) } };
-  const was = book.marks[s.map]?.[s.skill];
+  const map = gardenOf(s.map).id, was = book.marks[map]?.[s.skill];
   const mark: Mark = {
     best: Math.max(was?.best ?? 0, score.total), won: won || !!was?.won, clean: (won && cleanOf(s)) || !!was?.clean, beyond: Math.max(was?.beyond ?? 0, Math.max(0, score.beyond)),
   };
-  return { ...book, marks: { ...book.marks, [s.map]: { ...book.marks[s.map], [s.skill]: mark } } };
+  return { ...book, marks: { ...book.marks, [map]: { ...book.marks[map], [s.skill]: mark } } };
 }
 
 /** Notes pests met, layers and broods included. */

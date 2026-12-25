@@ -14,12 +14,13 @@ export const SIEGE = {
   sell: 0.7,
   /** Pests in mud move at this share of their speed. */
   mudSlow: 0.55,
-  /** A defender on rich soil reaches this much further, in squares. */
-  richReach: 0.8,
+  /** A defender on rich soil reaches this much further, in squares, and strikes this many times as hard: the spots worth building around. */
+  richReach: 1,
+  richHarm: 1.5,
   /** A water defender on a pond's bank strikes this many times as hard. */
   pondBoost: 1.5,
   /** Companion planting: a defender strikes this much harder for each other element growing right beside it. */
-  companion: 0.12,
+  companion: 0.16,
   /** Coins to unlock elements: the first, the second, and so on. */
   elementPrices: [0, 15, 30, 45] as readonly number[],
   /** Coins after each wave: this bonus plus `perWave` times the wave's number. */
@@ -35,14 +36,23 @@ export const SIEGE = {
   giftEvery: 5,
   gifts: 3,
   /** Pests' strength is multiplied by this in each wave, from the first to the last. */
-  toughness: [1, 1.15, 1.28, 1.45, 1.75, 2.2, 2.7, 3.4, 4.3, 5.4, 7, 9.2, 12.2, 16.5, 22.5, 30.5, 41, 54, 69, 86] as readonly number[],
+  toughness: [1, 1.18, 1.38, 1.66, 2.05, 2.7, 3.55, 4.8, 6.4, 8.3, 11.4, 15.7, 21.5, 30, 41.5, 57, 78, 104, 137, 172] as readonly number[],
   /** A level's stronger pests come on bit by bit, reaching their full strength at this wave. */
   levelIn: 9,
   /** Playing on after the last wave: each wave's strength and numbers grow by these. */
-  endlessTougher: 1.18,
-  endlessMore: 1.06,
+  endlessTougher: 1.48,
+  endlessMore: 1.05,
+  /** The strength those start from, and a boss wave's: no easier than the season's last wave. */
+  endlessFrom: 150,
+  endlessBoss: 210,
   /** A giant: a pest this many times as strong, paying this many coins more and eating this many seedlings more. */
   giant: { hp: 4, bounty: 5, bite: 2, speed: 0.9 },
+  /** Flying pests and moles take the straight line, whatever is planted; crossing each planted tile, they move at this share of their speed. */
+  crossing: 0.5,
+  /** A pest that comes out flying sits where it was for this long (seconds) before it takes off. Until then anything can strike it. */
+  takeOff: 2,
+  /** Walls a grasshopper leaps, at most. */
+  leaps: 2,
   /** Moles go under for this many squares, then come up for this many. Coming up longer keeps them stoppable where nothing was planned for them. */
   dig: { under: 2, up: 2.6 },
   /** Pushed pests can't be pushed again for this long (seconds); bosses and giants move this share of the way. */
@@ -99,8 +109,8 @@ export interface Skill {
 
 export const SKILLS: Record<SkillId, Skill> = {
   sprout: {
-    id: 'sprout', name: 'Sprout', blurb: 'Easy. A good place to start.', seedlings: 25, strength: 0.6, swarm: 0.9, speed: 1, coins: 20,
-    giantsFrom: null, pairsFrom: null, score: 0.5, rules: ['25 seedlings', 'Pests have 40% less health', '+20 starting coins'],
+    id: 'sprout', name: 'Sprout', blurb: 'Easy. A good place to start.', seedlings: 25, strength: 0.5, swarm: 0.9, speed: 1, coins: 20,
+    giantsFrom: null, pairsFrom: null, score: 0.5, rules: ['25 seedlings', 'Pests have 50% less health', '+20 starting coins'],
   },
   gardener: {
     id: 'gardener', name: 'Gardener', blurb: 'Normal.', seedlings: 20, strength: 1, swarm: 1, speed: 1, coins: 0,
@@ -141,6 +151,8 @@ export interface Pest {
   /** Taken off every hit, unless the defender pierces armour. */
   armour: number;
   moves: Moves;
+  /** How fully it takes on each wave's growing strength: a power of it. The maze buys no time against what passes it by, so those grow less (default 1). */
+  grows?: number;
   /** What it leaves when stopped: its next layer. */
   child?: { kind: PestId; count: number };
   /** Coins for stopping it. */
@@ -167,17 +179,17 @@ export const PESTS: Record<PestId, Pest> = {
   slug: { id: 'slug', name: 'Slug', plural: 'slugs', hp: 8, speed: 1.0, armour: 0, moves: 'walks', bounty: 1, threat: 1, text: 'Slow and weak.', tip: 'Any defender can handle it.' },
   snail: { id: 'snail', name: 'Snail', plural: 'snails', hp: 14, speed: 0.75, armour: 0, moves: 'walks', child: { kind: 'slug', count: 1 }, bounty: 1, threat: 2.6, text: 'Turns into a slug when defeated.', tip: 'You have to defeat it twice, so place defenders along the whole path.' },
   beetle: { id: 'beetle', name: 'Beetle', plural: 'beetles', hp: 20, speed: 0.85, armour: 2, moves: 'walks', bounty: 3, bite: 2, threat: 3.6, text: 'Its armor blocks 2 damage from every hit.', tip: 'Use defenders that ignore armor, or ones that hit hard. Small, fast hits barely hurt it.' },
-  moth: { id: 'moth', name: 'Moth', plural: 'moths', hp: 6.5, speed: 1.35, armour: 0, moves: 'flies', bounty: 2, threat: 2.6, text: 'Flies straight over your maze.', tip: 'Only defenders marked Ground & air can hit it. Some deal 2× damage to air.' },
+  moth: { id: 'moth', name: 'Moth', plural: 'moths', hp: 6.5, speed: 1.35, armour: 0, moves: 'flies', grows: 0.85, bounty: 2, threat: 2.6, text: 'Flies straight over your maze, but at half speed over anything you\'ve planted.', tip: 'Only defenders marked Ground & air can hit it. The more walls it has to cross, the longer they have.' },
   aphids: { id: 'aphids', name: 'Aphid swarm', plural: 'aphid swarms', hp: 12, speed: 1.1, armour: 0, moves: 'walks', child: { kind: 'aphid', count: 3 }, bounty: 1, threat: 2.6, text: 'Splits into 3 aphids when defeated.', tip: 'Use splash damage and defenders that hit several targets.' },
   aphid: { id: 'aphid', name: 'Aphid', plural: 'aphids', hp: 4, speed: 1.4, armour: 0, moves: 'walks', bounty: 0, threat: 0.5, text: 'Small and fast.', tip: 'Use splash damage and defenders that hit several targets.' },
-  grasshopper: { id: 'grasshopper', name: 'Grasshopper', plural: 'grasshoppers', hp: 9, speed: 1.05, armour: 0, moves: 'hops', bounty: 2, threat: 2.8, text: 'Jumps over walls that are one tile thick.', tip: 'Make important walls two tiles thick, or put strong defenders where it lands.' },
-  mole: { id: 'mole', name: 'Mole', plural: 'moles', hp: 9, speed: 0.6, armour: 0, moves: 'digs', bounty: 3, bite: 2, threat: 5.8, text: 'Tunnels straight to your seedlings, under the maze.', tip: 'You can only hit it when it comes up. Put strong defenders along the straight line from entrance to exit.' },
-  caterpillar: { id: 'caterpillar', name: 'Caterpillar', plural: 'caterpillars', hp: 26, speed: 0.7, armour: 0, moves: 'walks', child: { kind: 'moth', count: 1 }, bounty: 2, threat: 4.8, text: 'Turns into a moth when defeated.', tip: 'The moth takes off from where the caterpillar was. Defeat it early, near defenders that can hit air.' },
+  grasshopper: { id: 'grasshopper', name: 'Grasshopper', plural: 'grasshoppers', hp: 9, speed: 1.05, armour: 0, moves: 'hops', grows: 0.95, bounty: 2, threat: 2.8, text: 'Jumps over walls that are one tile thick, up to 2 times.', tip: 'It jumps where that saves the most walking. Make those walls two tiles thick, or put strong defenders where it lands.' },
+  mole: { id: 'mole', name: 'Mole', plural: 'moles', hp: 9, speed: 0.6, armour: 0, moves: 'digs', grows: 0.88, bounty: 3, bite: 2, threat: 5.8, text: 'Tunnels straight to your seedlings, but at half speed under anything you\'ve planted.', tip: 'You can only hit it when it comes up. Put strong defenders along the straight line from entrance to exit.' },
+  caterpillar: { id: 'caterpillar', name: 'Caterpillar', plural: 'caterpillars', hp: 26, speed: 0.7, armour: 0, moves: 'walks', child: { kind: 'moth', count: 1 }, bounty: 2, threat: 4.8, text: 'Turns into a moth when defeated.', tip: 'The moth sits on the ground for 2s before it takes off, and until then any defender can hit it. Defeat caterpillars where you have plenty of defenders.' },
   shieldbug: { id: 'shieldbug', name: 'Shield bug', plural: 'shield bugs', hp: 28, speed: 0.8, armour: 1, moves: 'walks', bounty: 3, bite: 2, threat: 5, shields: { armour: 2, range: 1.3 }, text: 'Gives pests near it +2 armor.', tip: 'Set a strong defender to target the strongest pest, or use defenders that ignore armor.' },
-  wasp: { id: 'wasp', name: 'Wasp', plural: 'wasps', hp: 6.5, speed: 1.5, armour: 0, moves: 'flies', bounty: 2, threat: 4.2, stings: { range: 1.1, seconds: 2.5, every: 3 }, text: 'Flies fast, and its stings put defenders to sleep for 2.5s.', tip: 'Use long-range defenders that can hit air, placed away from its straight path.' },
+  wasp: { id: 'wasp', name: 'Wasp', plural: 'wasps', hp: 6.5, speed: 1.5, armour: 0, moves: 'flies', grows: 0.85, bounty: 2, threat: 4.2, stings: { range: 1.1, seconds: 2.5, every: 3 }, text: 'Flies fast over your maze, and its stings put defenders to sleep for 2.5s.', tip: 'Use long-range defenders that can hit air, placed away from its straight path.' },
   greatSnail: { id: 'greatSnail', name: 'Great Snail', plural: 'great snails', hp: 240, speed: 0.4, armour: 1, moves: 'walks', child: { kind: 'snail', count: 4 }, bounty: 25, bite: 6, threat: 42, boss: true, text: 'Boss. Slow, with a huge amount of health. Turns into 4 snails when defeated.', tip: 'You have plenty of time. Use heavy hits and slows, and keep some defenders near the exit for the snails.' },
   stagBeetle: { id: 'stagBeetle', name: 'Stag Beetle', plural: 'stag beetles', hp: 150, speed: 0.6, armour: 4, moves: 'walks', child: { kind: 'beetle', count: 2 }, bounty: 25, bite: 6, threat: 46, boss: true, rage: { below: 0.5, speed: 2 }, text: 'Boss. Heavy armor, and it moves twice as fast below half health.', tip: 'Use defenders that ignore armor, and put your strongest ones in the second half of the path.' },
-  waspQueen: { id: 'waspQueen', name: 'Wasp Queen', plural: 'wasp queens', hp: 150, speed: 0.42, armour: 0, moves: 'flies', bounty: 30, bite: 8, threat: 60, boss: true, brood: { kind: 'wasp', every: 4, most: 5 }, stings: { range: 1.6, seconds: 3, every: 3.5 }, text: 'Flying boss. Releases a wasp every 4 seconds.', tip: 'Only defenders marked Ground & air can hit her. Line them up along her straight path.' },
+  waspQueen: { id: 'waspQueen', name: 'Wasp Queen', plural: 'wasp queens', hp: 150, speed: 0.42, armour: 0, moves: 'flies', grows: 0.88, bounty: 30, bite: 8, threat: 60, boss: true, brood: { kind: 'wasp', every: 4, most: 5 }, stings: { range: 1.6, seconds: 3, every: 3.5 }, text: 'Flying boss. Releases a wasp every 4 seconds.', tip: 'Only defenders marked Ground & air can hit her. Line them up along her straight path.' },
 };
 export const flies = (k: PestId) => PESTS[k].moves === 'flies';
 
@@ -556,7 +568,7 @@ export const GIFTS: Record<GiftId, Gift> = {
   whetstone: { id: 'whetstone', name: 'Whetstone', text: 'Earth defenders get +30% damage.', needs: 'earth' },
   tailwind: { id: 'tailwind', name: 'Tailwind', text: 'Wind defenders get +0.8 range.', needs: 'air' },
   heatwave: { id: 'heatwave', name: 'Heat wave', text: 'Sun defenders get +30% attack speed.', needs: 'sun' },
-  companions: { id: 'companions', name: 'Good companions', text: 'The Companions bonus is doubled: +24% damage for each different element next to a defender.', folk: 'wild' },
+  companions: { id: 'companions', name: 'Good companions', text: 'The Companions bonus is doubled: +32% damage for each different element next to a defender.', folk: 'wild' },
   oldhands: { id: 'oldhands', name: 'Experience', text: 'Defenders get +1% damage for each pest they\'ve defeated, up to +40%.', until: 2 },
   wildflowers: { id: 'wildflowers', name: 'Wildflowers', text: 'Level 1 defenders get +60% damage.', until: 2 },
   pruning: { id: 'pruning', name: 'Full grown', text: 'Level 3 defenders get +25% damage.' },
@@ -572,7 +584,7 @@ export const GIFTS: Record<GiftId, Gift> = {
   tales: { id: 'tales', name: 'Fast learner', text: 'Your keeper gets +50% XP.', keeper: true, until: 1 },
   boots: { id: 'boots', name: 'Good boots', text: 'Your keeper moves twice as fast and gets +33% health.', keeper: true },
   scion: { id: 'scion', name: 'Gardening shears', text: 'Branch upgrades cost 50% less.', until: 1 },
-  kinship: { id: 'kinship', name: 'One big family', text: 'The Kin bonus is doubled: +24% damage for each defender of the same branch next to it.', folk: 'burrow' },
+  kinship: { id: 'kinship', name: 'One big family', text: 'The Kin bonus is doubled: +32% damage for each defender of the same branch next to it.', folk: 'burrow' },
   newmoon: { id: 'newmoon', name: 'New moon', text: 'Two out of every three waves happen at night.', folk: 'dusk' },
   thermals: { id: 'thermals', name: 'Thermals', text: 'A bird you moved gets +40% damage in the next wave.', folk: 'flock' },
   leafmould: { id: 'leafmould', name: 'Fertilizer', text: 'The Deep roots bonus builds up twice as fast.', folk: 'grove', until: 2 },
