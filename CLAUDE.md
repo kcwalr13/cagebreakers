@@ -151,6 +151,16 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   `--table` gives one line for each folk over every garden (add `--folk dusk` for one of them; run the folk side by side, it's slow)
   and `npx tsx lab/towers.ts [folk] [--grafts]` says how much each defender or graft adds. `--economy` compares ways of spending, and `--keepers` compares the four and none (they should come out close, and
   well ahead of none). `--keeper fox` and `--skills left` fix who and which skills.
+- Every game is kept as a play log on the phone (`src/core/playlog.ts` says what one is, `src/app/playlog.ts` writes them): the
+  state it began in, then each move with the seconds since the last, so it can be played again exactly on the build it was
+  played on. It leaves the phone only when the player shares it from Settings or a finished game's page; it's never in a save
+  code. A new action or `WaveMove` is logged by itself if it goes through the three `state.ts` files' own `act`, but it must be
+  plain JSON and the core must stay deterministic, or old logs stop matching. `e2e/playlog.spec.ts` checks that a game played
+  by touch replays exactly.
+- When Kyle shares a log (an attached `plot-twist-log.txt`, or pasted text with a line that starts `PTLOG1`): save it to a file
+  outside the repo and run `npx tsx lab/replay.ts <file>` (`--game 2` for one game, `--full` for the garden every fifth wave).
+  It replays each game on its own build and says, wave by wave, the path, defenders, the keeper's share of the damage, what got
+  through and what he did. Read what he did before changing numbers: one player's games outrank the bots.
 - After a balance change: `npx tsx lab/runs.ts 400` must meet the design doc's Verification targets, and on a change that
   touches other sizes, `npx tsx lab/runs.ts 200 all 5` (and 7, 8) too. After a
   station, price, leaf, goal or home-garden change: `npx tsx lab/meta.ts` must pass too. A new map garden's star marks

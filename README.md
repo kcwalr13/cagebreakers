@@ -16,6 +16,8 @@ Every game has its own waves, and you can see all of them ahead of time. Snails 
 
 **Play:** https://kcwalr13.github.io/cagebreakers/ — open it once with a connection, add it to your home screen, and it works in airplane mode from then on.
 
+**Play logs:** each game's moves are kept on the phone, so a game can be replayed exactly. Nothing is sent anywhere: a log leaves the phone only when you share it from Settings, or from the end of a Garden Siege game.
+
 The design lives in the [Plot Twist design doc](https://claude.ai/artifact/NJVkJZeMok9X2xViKNu7mY).
 
 The game was called Cagebreakers until M8. The code, the web address, save codes and storage keys keep that name and the original words (cage, seal, page, ink, gold, leaf, station, scriptorium), so saves carry over; only what players see speaks garden. The design doc's Garden words table maps one to the other.
@@ -56,6 +58,7 @@ npx tsx lab/who.ts 1 --bots Chaser --folk all --to 45   # Garden Siege: the keep
 npx tsx lab/mazes.ts --draw    # Garden Siege: how well each garden takes a maze
 npx tsx lab/place.ts           # Garden Siege: what good placement is worth
 npx tsx lab/towers.ts burrow   # Garden Siege: how much each defender (or, with --grafts, each branch upgrade) adds to the same garden
+npx tsx lab/replay.ts plot-twist-log.txt  # plays a shared play log again and reports how each game went (--game 2, --full)
 npm run assets      # re-copy fonts and regenerate the icon module
 node scripts/app-icons.mjs  # re-render home-screen icons
 ```

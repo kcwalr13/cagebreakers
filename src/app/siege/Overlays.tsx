@@ -2,6 +2,7 @@
  * What comes up over the garden: the first element to pick, a gift to keep, banners as waves come and
  * go, a new player's first steps, and the end of a season.
  */
+import { ShareThisGame } from '../ShareGames';
 import { useEffect, useState } from 'preact/hooks';
 import {
   DEFENDERS, type DefenderId, GIFTS, type GiftId, PESTS, type PestId, SEASON_WAVES, SIEGE, SKILL_IDS, SKILLS, skillById,
@@ -151,6 +152,7 @@ export function SeasonEnd({ s }: { s: SiegeState }) {
         {won && harder && !s.day ? <button class="btn wide" onClick={() => startSiege(undefined, s.map, harder)}>Try {SKILLS[harder].name} difficulty</button> : null}
         {won ? <button class="btn wide" onClick={startOver}>Play again</button> : null}
         <button class="btn wide" onClick={() => (screen.value = 'siegemaps')}>Choose another garden</button>
+        <ShareThisGame game="siege" id={s.id} />
       </div>
       <div class="bottom-pad" />
     </div>

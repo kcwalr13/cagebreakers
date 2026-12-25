@@ -2,7 +2,7 @@ import { batch, computed, effect, signal } from '@preact/signals';
 import { type Posted, isMet, viewOf } from '../../core/commission';
 import { hintFor } from '../../core/rules';
 import type { CellHint } from '../PageView';
-import type { StationId } from '../../content/stations';
+import { type StationId, stationById } from '../../content/stations';
 import type { Size } from '../../core/grid';
 import { setupFor, weeklyGarden } from '../../core/meta';
 import { dailyKey, mondayOf } from '../../core/calendar';
@@ -16,6 +16,7 @@ import { sheet } from '../nav';
 import { buzz } from '../settings';
 import { play } from '../sound';
 import { freshSeed } from '../state';
+import { logbook } from '../playlog';
 import { readJson, storage, writeJson } from '../storage';
 
 /** Your own garden, one Daily Garden of each size, and the Weekly Garden, each saved on its own. */
@@ -84,6 +85,12 @@ export function dismissWeekCard() {
   setTimeout(() => { if (weekCard.value?.id === c.id) weekCard.value = null; }, WEEK_CARD.leaveMs);
 }
 
+/** Every garden is logged as it's played (src/app/playlog.ts), so that it can be played again. */
+const book = logbook<RunState>({
+  game: 'garden', idOf: (s) => s.id ?? s.seed, markOf: (s) => [s.round, s.phase, s.gold, s.ink, s.revealed.length, ...s.tokens.map((t) => t.cell)].join(),
+  lineOf: (s) => `Number Garden, ${s.setup.station ? stationById(s.setup.station)?.name ?? s.seed : s.daily ? `Daily Garden ${s.daily}` : s.weekly ? `Weekly Garden ${s.weekly}` : s.seed}: ${s.phase === 'done' ? `finished with ${scoreOf(s).total} points` : s.phase === 'ruined' ? `out of water in week ${s.round}` : `in week ${s.round} of ${s.setup.rounds}`}`,
+});
+
 let shownSheet = sheet.peek();
 effect(() => {
   const now = sheet.value;
@@ -143,6 +150,7 @@ export function startDaily(day = today(), fresh = false, size: Size = 6) {
     run.value = saved?.daily === key && !fresh ? saved : newRun(dailySeed(key), { daily: key, id: runId(), setup: standardSetup(size) });
     resetView();
   });
+  if (run.value !== saved) book.begin(run.value!);
 }
 
 /** Opens this week's Weekly Garden, continuing it if already begun (or starting it over when asked). */
@@ -155,11 +163,13 @@ export function startWeekly(day = today(), fresh = false) {
     run.value = saved?.weekly === week && !fresh ? saved : newRun(w.seed, { weekly: week, id: runId(), setup: w.setup });
     resetView();
   });
+  if (run.value !== saved) book.begin(run.value!);
 }
 
 /** Starts a run at a map station, with the satchel and upgrades from the scriptorium. */
 export function startStation(station: StationId, seed = freshSeed()) {
   batch(() => { slot.value = 'main'; run.value = newRun(seed, { setup: setupFor(profile.value, station), id: runId() }); resetView(); });
+  book.begin(run.value!);
 }
 
 /** Starts a run at the first station. */
@@ -251,6 +261,7 @@ export function dispatch(a: RunAction, cell = -1): boolean {
     if (cell >= 0) refused.value = { cell, id: Date.now() };
     say(r.reason ?? "That can't be done.", true);
     buzz([30, 30, 30]); play('refuse');
+    book.aside(s, { type: 'no', tried: a.type, why: r.reason ?? '' });
     return false;
   }
   const before = sealed.value;
@@ -260,6 +271,7 @@ export function dispatch(a: RunAction, cell = -1): boolean {
     if (a.type === 'place') justPlaced.value = a.id;
     if (a.type !== 'place') selection.value = null;
   });
+  book.move(s, a, r.state);
   if (r.inked) {
     lastInk.value = { record: r.inked, posted: s.posted, met: beforeMet, spare: s.tokens.filter((t) => t.cell < 0).map((t) => t.n).sort() };
     focus.value = null;
@@ -305,7 +317,7 @@ export function putBack() {
   const c = cleared.value;
   let s = run.value;
   if (!c || !s || s !== c.from) return;
-  for (const [id, cell] of c.cells) { const r = act(s, { type: 'place', id, cell }); if (r.ok) s = r.state; }
+  for (const [id, cell] of c.cells) { const a = { type: 'place', id, cell } as const, r = act(s, a); if (r.ok) { book.move(s, a, r.state); s = r.state; } }
   batch(() => { run.value = s; cleared.value = null; selection.value = null; });
   play('place');
 }

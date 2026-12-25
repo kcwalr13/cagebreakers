@@ -24,6 +24,7 @@ import { today } from '../run/state';
 import { buzz } from '../settings';
 import { play } from '../sound';
 import { freshSeed } from '../state';
+import { logbook } from '../playlog';
 import { readJson, storage, writeJson } from '../storage';
 
 export const SIEGE_KEY = 'cagebreakers.siege';
@@ -100,6 +101,12 @@ export const lastWaves = signal<WaveRecord[]>([]);
 /** A banner over the garden: a wave coming, a boss, a wave held. */
 export const banner = signal<{ title: string; text: string; id: number; tone: 'wave' | 'boss' | 'held' } | null>(null);
 
+/** Every season is logged as it's played (src/app/playlog.ts), so that it can be played again. */
+const book = logbook<SiegeState>({
+  game: 'siege', idOf: (s) => s.id, markOf: (s) => [s.wave, s.phase, s.coins, s.seedlings, s.nextId, s.placed.length, s.elements.length, s.gifts.length, s.keeper?.post ?? ''].join(),
+  lineOf: (s) => `Garden Siege, ${mapById(s.map).name}, ${skillById(s.skill).name}${s.keeper ? `, ${KEEPERS[s.keeper.kind].name}` : ''}: ${s.phase === 'won' ? `won with ${s.seedlings} seedlings` : s.phase === 'lost' ? `lost on wave ${s.wave}` : `on wave ${s.wave} with ${s.seedlings} seedlings`}`,
+});
+
 let messageId = 0;
 let messageTimer: ReturnType<typeof setTimeout> | undefined;
 export function saySiege(text: string, warn = false, ms = 2800) {
@@ -133,6 +140,7 @@ export function startSiege(seed = freshSeed(), map = siegeBook.value.last.map, s
     siegeBook.value = { ...siegeBook.value, last: { map: gardenOf(map).id, skill: skillById(skill).id } };
     putDown();
   });
+  book.begin(siege.value!);
 }
 
 /** Today's season: carries on where it was left, or starts it. `again` starts it over. */
@@ -143,6 +151,7 @@ export function startDailySiege(again = false) {
     siege.value = saved && !again ? saved : newSiege(d.seed, `d${day}`, d.map, d.skill, day, d.keeper, d.folk);
     putDown();
   });
+  if (!saved || again) book.begin(siege.value!);
 }
 
 /** Starts this season's garden over, at the same level (and, for the day's, the same season). */
@@ -169,6 +178,7 @@ export function doSiege(a: SiegeAction, cell = -1, undoable = true): boolean {
     if (cell >= 0) refusedAt.value = { cell, at: performance.now() };
     saySiege(`${r.reason ?? "That can't be done"}.`, true);
     buzz([30, 30, 30]); play('refuse');
+    book.aside(s, { type: 'no', tried: a.type, why: r.reason ?? '' });
     return false;
   }
   batch(() => {
@@ -176,13 +186,16 @@ export function doSiege(a: SiegeAction, cell = -1, undoable = true): boolean {
     siege.value = r.state;
     lastWaves.value = [];
   });
+  if (a.type !== 'wave') book.move(s, a, r.state);
   return true;
 }
 
 export function undo() {
   const h = history.value;
   if (!h.length || playing.value) return;
+  const was = siege.value!;
   batch(() => { siege.value = h[h.length - 1]!; history.value = h.slice(0, -1); selected.value = null; });
+  book.undo(was, siege.value!);
   play('pick'); buzz(5);
 }
 
@@ -406,7 +419,8 @@ export function castAt(at: Pt) {
   const p = playing.value, power = arming.value;
   if (!p || !power) return;
   p.sim.events = [];
-  if (moveNow(p.sim, { do: 'cast', power, at })) { p.events.push(...p.sim.events); play(power === 'rain' ? 'rain' : 'acorns'); buzz([15, 25, 15]); }
+  // A hundredth of a tile is close enough, and keeps logs short.
+  if (moveNow(p.sim, { do: 'cast', power, at: { x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100 } })) { p.events.push(...p.sim.events); play(power === 'rain' ? 'rain' : 'acorns'); buzz([15, 25, 15]); }
   batch(() => { arming.value = null; aimedAt.value = null; siegeMessage.value = null; });
   refreshLive();
 }
@@ -455,11 +469,12 @@ export function callNext() {
 export function finishNow() {
   const p = playing.value;
   if (!p) return;
+  const at = p.sim.tick;
   runWave(p.sim);
-  endWave();
+  endWave(at);
 }
 
-function endWave() {
+function endWave(skipped?: number) {
   const p = playing.value;
   if (!p) return;
   const { state, records } = finishWave(p.before, p.sim);
@@ -471,6 +486,7 @@ function endWave() {
     carry = 0;
     if (state.phase !== 'build' || state.endless) siegeBook.value = recordSeason(siegeBook.value, state);
   });
+  book.move(p.before, { type: 'wave', moves: p.sim.moves, speed: speed.value, ...(skipped === undefined ? {} : { skipped }), then: [state.wave, state.seedlings, state.coins] }, state);
   if (state.phase === 'lost') play('lose');
   else if (state.phase === 'won') { play('win'); buzz([20, 40, 20, 40, 60]); }
   else {

@@ -7,12 +7,13 @@ import { CHAPTERS, DAILY, type DailySize } from '../../content/dewfall';
 import { CLEAR, type Mark, type Puzzle, TRAIL, UNKNOWN } from '../../core/dewfall/clues';
 import {
   type Attempt, type DewAction, type DewProfile, actDew, chapterPuzzles, dailyId, fingerprint, knownAt, newAttempt, newDewProfile, puzzleById,
-  recordSolve, shownMarks,
+  puzzleName, recordSolve, shownMarks,
 } from '../../core/dewfall/play';
 import { screen } from '../nav';
 import { today } from '../run/state';
 import { buzz } from '../settings';
 import { play } from '../sound';
+import { logbook } from '../playlog';
 import { readJson, storage, writeJson } from '../storage';
 
 export const DEW_KEY = 'cagebreakers.dewfall';
@@ -74,6 +75,12 @@ export const celebrating = signal<{ id: string; at: number } | null>(null);
 const undoStack = signal<Attempt[]>([]);
 export const canUndo = computed(() => undoStack.value.length > 0);
 
+/** Every puzzle is logged as it's played (src/app/playlog.ts), a stroke at a time, so that it can be played again. */
+const book = logbook<Attempt>({
+  game: 'dewfall', idOf: (a) => a.id, markOf: (a) => `${a.marks.join('')}:${a.lit.join()}`,
+  lineOf: (a) => `Dewfall, ${puzzleName(a.id)}: ${a.solved ? 'solved' : 'not solved yet'}${a.lit.length ? `, lantern used ${a.lit.length} ${a.lit.length === 1 ? 'time' : 'times'}` : ''}`,
+});
+
 let messageId = 0;
 let messageTimer: ReturnType<typeof setTimeout> | undefined;
 export function sayDew(text: string, warn = false, ms = 2800) {
@@ -91,6 +98,8 @@ export function openPuzzle(id: string) {
     brush.value = TRAIL;
     screen.value = 'dewfall';
   });
+  const p = puzzle.value;
+  if (p && !attemptOf(id, p)) book.begin(attempt.value!);
 }
 
 export const openDaily = (size: DailySize) => openPuzzle(dailyId(today(), size));
@@ -113,6 +122,7 @@ export function replay(id: string) {
   if (!p) return;
   openPuzzle(id);
   saveAttempt(newAttempt(id, p));
+  book.begin(attempt.value!);
 }
 
 /** Applies an action, with one undo step. */
@@ -120,10 +130,11 @@ export function doDew(act: DewAction): boolean {
   const p = puzzle.value, a = attempt.value;
   if (!p || !a) return false;
   const r = actDew(p, a, act);
-  if (!r.ok) { sayDew(r.reason ?? "That can't be done.", true); play('refuse'); return false; }
+  if (!r.ok) { sayDew(r.reason ?? "That can't be done.", true); play('refuse'); book.aside(a, { type: 'no', tried: act.type, why: r.reason ?? '' }); return false; }
   if (r.attempt.marks.every((m, i) => m === a.marks[i]) && r.attempt.lit.length === a.lit.length) return true;
   undoStack.value = [...undoStack.value.slice(-199), a];
   commit(a, r.attempt);
+  book.move(a, act, r.attempt);
   if (r.lit !== undefined) litNow.value = { cell: r.lit, id: ++messageId };
   return true;
 }
@@ -131,9 +142,11 @@ export function doDew(act: DewAction): boolean {
 export function undo() {
   const stack = undoStack.value;
   const prev = stack[stack.length - 1];
-  if (!prev || attempt.value?.solved) return;
+  const was = attempt.value;
+  if (!prev || !was || was.solved) return;
   undoStack.value = stack.slice(0, -1);
   saveAttempt(prev);
+  book.undo(was, prev);
   buzz(5);
 }
 
@@ -171,9 +184,11 @@ function paint(cell: number, mark: Mark) {
 /** Ends a stroke: everything it painted is one undo step. */
 export function strokeEnd() {
   if (!stroke) return;
-  const { before } = stroke;
+  const { before, mark } = stroke;
   stroke = null;
   const now = attempt.value;
+  const cells = now ? now.marks.flatMap((m, i) => (m !== before.marks[i] ? [i] : [])) : [];
+  if (now && cells.length) book.move(before, { type: 'paint', cells, mark }, now);
   if (now && now !== before && now.marks.some((m, i) => m !== before.marks[i])) undoStack.value = [...undoStack.value.slice(-199), before];
   if (now && !now.solved) play('place');
 }

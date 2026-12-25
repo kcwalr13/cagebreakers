@@ -25,12 +25,17 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream)).arrayBuffer());
 }
 
+/** Text squeezed into one line that starts with a prefix. The prefix ends in Z, or in J on a phone that can't squeeze. */
+export async function pack(prefix: string, text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  if (typeof CompressionStream === 'function') return `${prefix}${toB64(await pipe(bytes, new CompressionStream('deflate-raw')))}`;
+  return `${prefix.slice(0, -1)}J${toB64(bytes)}`;
+}
+
 export async function exportCode(): Promise<string> {
   const data: Record<string, string> = {};
   for (const k of KEYS) { const v = storage.get(k); if (v) data[k] = v; }
-  const bytes = new TextEncoder().encode(JSON.stringify({ app: 'cagebreakers', data }));
-  if (typeof CompressionStream === 'function') return `${PREFIX}Z${toB64(await pipe(bytes, new CompressionStream('deflate-raw')))}`;
-  return `${PREFIX}J${toB64(bytes)}`;
+  return pack(`${PREFIX}Z`, JSON.stringify({ app: 'cagebreakers', data }));
 }
 
 /** Restores a save code. Returns why it couldn't, or null on success. */

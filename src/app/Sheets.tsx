@@ -1,3 +1,4 @@
+import { ShareGames } from './ShareGames';
 import { useState } from 'preact/hooks';
 import { RUN } from '../content/balance';
 import type { Op, Page } from '../core/page';
@@ -192,6 +193,7 @@ function MenuSheet() {
       <div class="row-btns">
         <button class="btn" onClick={() => (sheet.value = { kind: 'transfer' })}>Move to another phone</button>
       </div>
+      <ShareGames />
 
       {s === 'siege' || s === 'siegemaps' || s === 'dewfall' || s === 'dewbook' ? null : <>
       <div class="section-label">How to play</div>
