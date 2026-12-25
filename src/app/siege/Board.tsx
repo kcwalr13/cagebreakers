@@ -13,9 +13,10 @@ import { waveOf } from '../../core/siege/waves';
 import { reducedMotion } from '../settings';
 import { theme } from '../state';
 import { Stage, type View } from './stage';
+import { isNight } from '../../core/siege/stats';
 import { X, Y, fieldAt, geoOf, lookNow } from './scene';
 import {
-  advance, aimedAt, arming, beginStroke, brush, castAt, dragField, fitScale, ghost, leadTo, leading, live, paused, playing, popped, previewing, refusedAt, releaseField, selected, sendKeeper, sent, siege, speed, tapField, zoom, plantOne,
+  advance, aimedAt, arming, beginStroke, brush, castAt, dragField, fitScale, ghost, leadTo, leading, moving, live, paused, playing, popped, previewing, refusedAt, releaseField, selected, sendKeeper, sent, siege, speed, tapField, zoom, plantOne,
 } from './state';
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -93,6 +94,7 @@ export function Board({ s }: { s: SiegeState }) {
       const kinds = q ? [] : waveOf(cur, cur.wave).map((g) => g.kind);
       const held = selected.peek(), preview = previewing.peek(), piece = held === null ? null : cur.placed.find((x) => x.id === held);
       const aim = arming.peek(), z = zoom.peek();
+      st.night(isNight(cur, q ? q.before.wave : cur.wave), now);
       st.draw({
         s: q ? q.before : cur, walks, view: viewOf(st, z?.map === f.map.id ? z : null), moving: now - moved < 140, wave: q?.sim ?? null, prev: q?.prev ?? new Map(), ahead: q?.ahead ?? 0,
         seedlings: q ? Math.max(0, q.before.seedlings - q.sim.eaten) : cur.seedlings, now, clock,
@@ -114,7 +116,7 @@ export function Board({ s }: { s: SiegeState }) {
     ro.observe(el.parentElement!);
     // Anything the picture depends on wakes it.
     const stop = effect(() => {
-      void siege.value; void selected.value; void ghost.value; void arming.value; void aimedAt.value; void refusedAt.value; void paused.value; void previewing.value; void playing.value; void leading.value; void sent.value;
+      void siege.value; void selected.value; void ghost.value; void arming.value; void aimedAt.value; void refusedAt.value; void paused.value; void previewing.value; void playing.value; void leading.value; void moving.value; void sent.value;
       wake();
     });
     const stopZoom = effect(() => { void zoom.value; moved = performance.now(); clearTimeout(settle); settle = setTimeout(() => wake(), 160); wake(); });

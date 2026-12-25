@@ -4,6 +4,7 @@
  */
 import { type PestId, PESTS, SKILL_IDS, type SkillId, skillById } from '../../content/siege';
 import { KEEPER_IDS, type KeeperId } from '../../content/keepers';
+import { FOLK, FOLK_IDS, type FolkId } from '../../content/siege-folk';
 import { MAPS } from '../../content/siege-maps';
 import { stream } from '../rng';
 import { type SiegeState, siegeScore } from './run';
@@ -21,9 +22,11 @@ export interface SiegeBook {
   last: { map: string; skill: SkillId };
   /** Seasons held with each keeper. */
   keepers: Partial<Record<KeeperId, number>>;
+  /** Seasons held with each folk, and the hardest level each has held a garden at. */
+  folk: Partial<Record<FolkId, { held: number; at: SkillId }>>;
 }
 
-export const emptyBook = (): SiegeBook => ({ v: 2, marks: {}, met: [], days: {}, last: { map: MAPS[0]!.id, skill: 'gardener' }, keepers: {} });
+export const emptyBook = (): SiegeBook => ({ v: 2, marks: {}, met: [], days: {}, last: { map: MAPS[0]!.id, skill: 'gardener' }, keepers: {}, folk: {} });
 
 /** Reads a saved book. Before levels there was one best score for each garden, all as a Gardener. */
 export function migrateBook(saved: unknown): SiegeBook {
@@ -42,7 +45,12 @@ const cleanOf = (s: SiegeState) => s.records.slice(0, 20).every((r) => r.eaten =
 /** Writes a finished season (or one won and being played on) into the book. */
 export function recordSeason(was: SiegeBook, s: SiegeState): SiegeBook {
   const kind = s.phase === 'won' ? s.keeper?.kind : undefined;
-  return recordMark(kind ? { ...was, keepers: { ...was.keepers, [kind]: (was.keepers[kind] ?? 0) + 1 } } : was, s);
+  let book = kind ? { ...was, keepers: { ...was.keepers, [kind]: (was.keepers[kind] ?? 0) + 1 } } : was;
+  if (s.phase === 'won') {
+    const f = s.folk ?? 'wild', had = book.folk[f];
+    book = { ...book, folk: { ...book.folk, [f]: { held: (had?.held ?? 0) + 1, at: had && SKILL_IDS.indexOf(had.at) > SKILL_IDS.indexOf(s.skill) ? had.at : s.skill } } };
+  }
+  return recordMark(book, s);
 }
 function recordMark(book: SiegeBook, s: SiegeState): SiegeBook {
   const score = siegeScore(s), won = s.phase === 'won' || s.endless;
@@ -72,9 +80,11 @@ export function medals(book: SiegeBook): { have: number; of: number; clean: numb
 /** The best score anywhere. */
 export const bestEver = (book: SiegeBook): number => Math.max(0, ...Object.values(book.marks).flatMap((m) => Object.values(m).map((k) => k!.best)));
 
-/** A day's season, the same for everyone: a garden, a level, a keeper and a seed. */
-export function dailySeason(day: string): { seed: string; map: string; skill: SkillId; keeper: KeeperId } {
+/** A day's season, the same for everyone: a garden, a level, a keeper, who they lead, and a seed. */
+export function dailySeason(day: string): { seed: string; map: string; skill: SkillId; keeper: KeeperId; folk: FolkId } {
   const rng = stream('siege.daily', day);
   const map = rng.pick(MAPS).id, skill = rng.weighted<SkillId>([['gardener', 3], ['greenthumb', 2]]), keeper = rng.pick(KEEPER_IDS);
-  return { seed: `DAY${day.replace(/-/g, '')}`, map, skill: skillById(skill).id, keeper };
+  // More often the keeper's own folk than the Wild Garden.
+  const folk = rng.weighted<FolkId>([[FOLK_IDS.find((f) => FOLK[f].keeper === keeper)!, 2], ['wild', 1]]);
+  return { seed: `DAY${day.replace(/-/g, '')}`, map, skill: skillById(skill).id, keeper, folk };
 }

@@ -100,7 +100,7 @@ export const MAPS: readonly MapDef[] = [
     ],
   },
   {
-    id: 'water', name: 'The Water Garden', shape: 'square', strength: 0.9, startCoins: 40,
+    id: 'water', name: 'The Water Garden', shape: 'square', strength: 0.86, startCoins: 40,
     blurb: 'Two ponds and their muddy edges. Frogs and their kin strike harder on the banks.',
     rows: [
       '.....v......',
@@ -150,7 +150,7 @@ export const MAPS: readonly MapDef[] = [
     rows: open(16, 22, 7, 8).map((row, r) => (r === 6 || r === 15 ? row.slice(0, 4) + '+' + row.slice(5, 11) + '+' + row.slice(12) : row)),
   },
   {
-    id: 'honeycomb', name: 'The Honeycomb', shape: 'hex', strength: 0.8, startCoins: 50,
+    id: 'honeycomb', name: 'The Honeycomb', shape: 'hex', strength: 0.75, startCoins: 50,
     blurb: 'A great field of hexagons, with rocks, a pond and a muddy patch.',
     rows: [
       '.......v.......',

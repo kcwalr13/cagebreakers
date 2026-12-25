@@ -20,7 +20,7 @@ export type Sheet =
   | { kind: 'dew-help' }
   | { kind: 'siege-guide'; tab?: 'how' | 'defenders' | 'pests' | 'keepers' }
   | { kind: 'siege-keeper' }
-  | { kind: 'siege-shed' }
+  | { kind: 'siege-tree' }
   | { kind: 'siege-waves' }
   | { kind: 'siege-menu' }
   | { kind: 'siege-pest'; id: PestId }

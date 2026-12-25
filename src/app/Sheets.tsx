@@ -13,7 +13,8 @@ import { HomeTileSheet } from './Home';
 import { DewHelp } from './dewfall/DewfallScreen';
 import { SiegeGarden } from './siege/Gardens';
 import { SiegeKeeper } from './siege/Keeper';
-import { SiegeGuide, SiegeMenuSheet, SiegePest, SiegePiece, SiegeShed, SiegeWaves } from './siege/Guide';
+import { SiegeGuide, SiegeMenuSheet, SiegePest, SiegePiece, SiegeWaves } from './siege/Guide';
+import { SiegeTree } from './siege/Tree';
 import { profile } from './meta';
 import { stationById } from '../content/stations';
 import * as runState from './run/state';
@@ -256,7 +257,7 @@ export function Sheets() {
           : s.kind === 'dew-help' ? <DewHelp />
           : s.kind === 'siege-guide' ? <SiegeGuide {...(s.tab ? { tab: s.tab } : {})} />
           : s.kind === 'siege-keeper' ? <SiegeKeeper />
-          : s.kind === 'siege-shed' ? <SiegeShed />
+          : s.kind === 'siege-tree' ? <SiegeTree />
           : s.kind === 'siege-waves' ? <SiegeWaves />
           : s.kind === 'siege-menu' ? <SiegeMenuSheet />
           : s.kind === 'siege-pest' ? <SiegePest id={s.id} />

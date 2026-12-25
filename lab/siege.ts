@@ -16,22 +16,25 @@
  *    for each thing it could buy, and buys what stops the most. It stands in for a very good player.
  *  - Every bot but Idle keeps a keeper, taking turns at which: posted on the path where the defenders reach
  *    the most (Pip where the most of them hear her), learning the left or right skill by turns. Only Hands and
- *    Keen use the keeper's call. --keeper badger (or none) fixes which; --keepers compares all four and none.
+ *    Keen use the keeper's call. --folk dusk plays that folk with its keeper; --folks compares all five,
+ *    and --table does it over every garden at once.
+ *    Every bot buys grafts once its walls stand, birds fly to better brambles, and kin are planted together. --keeper badger (or none) fixes which; --keepers compares all four and none.
  *  - Brambles builds the same maze and grows nothing; Plain grows the same defenders beside the
  *    straight way down, with no maze; Idle plants nothing.
  *  - With --economy, Mazer's ways with coins are compared: no investing at all, Mazer's own, a greedy
  *    one (six hives first), and one leaning on each improvement in the Shed.
  */
-import { DEFENDERS, type DefenderId, type Element, ELEMENTS, ELEMENT_IDS, GIFT_IDS, type GiftId, PESTS, POWERS, SHED_EFFECT, SHED_IDS, SKILL_IDS, type ShedId, type SkillId } from '../src/content/siege';
+import { DEFENDERS, type DefenderId, type Element, ELEMENT_IDS, GIFT_IDS, type GiftId, PESTS, POWERS, SHED_EFFECT, SHED_IDS, SKILL_IDS, type ShedId, type SkillId } from '../src/content/siege';
 import { KEEPERS, KEEPER_IDS, type KeeperId } from '../src/content/keepers';
 import { MAPS } from '../src/content/siege-maps';
 import { choiceOf, levelOf, traitsOf } from '../src/core/siege/keeper';
 import { type Field, type Pt, airRoute, fieldOf, pointAt, walksOf } from '../src/core/siege/field';
 import {
-  type SiegeAction, type SiegeState, actSiege, costOf, fieldNow, growthsOf, improvePrice, maxLevel, newSiege, plantBlocker, siegeScore, startWave, unlockPrice, walksNow,
+  type SiegeAction, type SiegeState, actSiege, costOf, fieldNow, folkOf, graftAt, graftPrice, growthsOf, improvePrice, maxLevel, newSiege, plantBlocker, siegeScore, startWave, unlockPrice, walksNow,
 } from '../src/core/siege/run';
 import { type WaveMove, callReady, canStand, isUnder, mobAt, moveNow, powerReady, routeFor, runWave, stepWave } from '../src/core/siege/sim';
-import { companionsOf } from '../src/core/siege/stats';
+import { companionsOf, kinOf } from '../src/core/siege/stats';
+import { BRANCHES, FOLK, FOLK_IDS, type FolkId, graftById, graftsOf } from '../src/content/siege-folk';
 import { waveOf } from '../src/core/siege/waves';
 
 const args = process.argv.slice(2);
@@ -47,7 +50,7 @@ const verbose = args.includes('-v');
  * beside its walls.
  */
 const plans = new Map<string, number[][]>();
-function wallsOf(f: Field): number[][] {
+export function wallsOf(f: Field): number[][] {
   let best = plans.get(f.map.id);
   if (best) return best;
   let bestLen = -1;
@@ -92,8 +95,21 @@ function airOf(f: Field): Pt[] {
   return pts;
 }
 
+/** Roughly what a defender does each second to whatever it reaches, for choosing what to upgrade. */
+function power(kind: DefenderId, level: number): number {
+  const l = DEFENDERS[kind].levels[level]!, lifts = [l.heartens, l.hastens, l.stretches].reduce((n, a) => n + (a?.by ?? 0), 0);
+  return (l.damage / l.every) * (l.splash ? 2.2 : 1) * Math.min(3, l.targets ?? 1) * (1 + 0.6 * (l.leaps ?? 0)) * (1 + 0.6 * (l.ramps?.most ?? 0)) * (l.nth ? 1 + (l.nth.times - 1) / l.nth.n : 1) * (l.line ? 2 : 1)
+    * (1 + (l.stun ?? 0) / l.every) * (1 + (l.mark?.more ?? 0)) * (2 - (l.slow ?? 1)) + (l.patch ? l.patch.harm * 3 : 0) + (l.venom ? l.venom.share * 400 : 0) + (l.rouses?.harm ?? 0) * 2 + lifts * 40;
+}
+/** What an upgrade adds for each coin, where the defender stands. */
+const worthOf = (s: SiegeState, p: { kind: DefenderId; level: number; cell: number }) =>
+  ((power(p.kind, p.level + 1) - power(p.kind, p.level)) * coverage(s, p.kind, p.cell, p.level + 1)) / costOf(p.kind, p.level + 1, s);
+
+/** Sorts by a worth worked out once for each, the greatest first. */
+const byWorth = <T>(l: T[], worth: (x: T) => number): T[] => l.map((x) => ({ x, w: worth(x) })).sort((a, b) => b.w - a.w).map((o) => o.x);
+
 /** How much of the pests' ways a defender of this kind on `cell` would reach. */
-function coverage(s: SiegeState, kind: DefenderId, cell: number, level = 0): number {
+export function coverage(s: SiegeState, kind: DefenderId, cell: number, level = 0): number {
   const f = fieldNow(s);
   const def = DEFENDERS[kind], r = def.levels[level]!.range + (f.terrain[cell] === 'rich' ? 0.8 : 0), at = f.mids[cell]!;
   let n = 0;
@@ -118,41 +134,47 @@ const act = (s: SiegeState, a: SiegeAction) => { const r = actSiege(s, a); retur
 const kindsOf = (s: SiegeState, wave: number) => waveOf(s, wave).map((g) => g.kind);
 const flying = (k: ReturnType<typeof kindsOf>[number]): boolean => PESTS[k].moves === 'flies' || (!!PESTS[k].child && flying(PESTS[k].child!.kind));
 const armoured = (k: ReturnType<typeof kindsOf>[number]) => PESTS[k].armour >= 1 || !!PESTS[k].shields;
-const startOf = (s: SiegeState) => ELEMENT_IDS[Number(s.seed.slice(3)) % 4]!;
+const startOf = (s: SiegeState) => { const b = folkOf(s).branches; return b[Number(s.seed.slice(3)) % b.length]!; };
 
+const reachesAir = (e: Element) => ({ no: 0, yes: 1, double: 2 })[DEFENDERS[BRANCHES[e].defender].air];
+const piercing = (e: Element) => DEFENDERS[BRANCHES[e].defender].pierce;
+/** A folk's branches that can deal with something, the best first. */
+const airBranches = (s: SiegeState) => folkOf(s).branches.filter(reachesAir).sort((a, b) => reachesAir(b) - reachesAir(a));
+const armourBranches = (s: SiegeState) => folkOf(s).branches.filter(piercing);
 function elementsFor(s: SiegeState, wave: number): Element[] {
   const kinds = kindsOf(s, wave);
   // Each season starts from a different element (LAB0 water, LAB1 earth, ...).
   const out: Element[] = [startOf(s)];
-  if (kinds.some(flying) && !s.elements.some((e) => e === 'air' || e === 'sun')) out.push('air');
-  if (kinds.some(armoured) && !s.elements.includes('earth')) out.push('earth');
-  if (wave >= 12 && s.elements.length < 3 && !s.gifts.includes('purestrain')) out.push(...ELEMENT_IDS.filter((e) => !s.elements.includes(e)).slice(0, 1));
+  if (kinds.some(flying) && !s.elements.some(reachesAir)) out.push(airBranches(s)[0]!);
+  if (kinds.some(armoured) && !s.elements.some(piercing) && armourBranches(s)[0]) out.push(armourBranches(s)[0]!);
+  if (wave >= 12 && s.elements.length < 3 && !s.gifts.includes('purestrain')) out.push(...folkOf(s).branches.filter((e) => !s.elements.includes(e)).slice(0, 1));
   return [...new Set(out)];
 }
 
 function counters(s: SiegeState, wave: number): DefenderId | null {
   const kinds = kindsOf(s, wave);
   const count = (ok: (k: DefenderId) => boolean) => s.placed.filter((p) => ok(p.kind) && DEFENDERS[p.kind].levels[p.level]!.damage > 0).reduce((n, p) => n + 1 + p.level, 0);
-  if (kinds.some(flying) && count((k) => DEFENDERS[k].air !== 'no' && k !== 'bramble') < 3 + wave / 2) {
-    if (s.elements.includes('air')) return 'thrush';
-    if (s.elements.includes('sun')) return 'marigold';
+  if (kinds.some(flying) && count((k) => DEFENDERS[k].air !== 'no' && k !== 'bramble') < 4 + wave * 0.8) {
+    const e = airBranches(s).find((x) => s.elements.includes(x));
+    if (e) return BRANCHES[e].defender;
   }
   if (kinds.some(armoured) && count((k) => DEFENDERS[k].pierce) < 3 + wave / 2) {
-    if (s.elements.includes('earth')) return 'hedgehog';
+    const e = armourBranches(s).find((x) => s.elements.includes(x));
+    if (e) return BRANCHES[e].defender;
   }
   return null;
 }
 
 function wanted(s: SiegeState): DefenderId | null {
   const have = (k: DefenderId) => s.placed.filter((p) => DEFENDERS[p.kind].elements.includes(DEFENDERS[k].elements[0]!)).length;
-  return s.elements.map((e) => ELEMENTS[e].defender).sort((a, b) => have(a) - have(b))[0] ?? null;
+  return s.elements.map((e) => BRANCHES[e].defender).sort((a, b) => have(a) - have(b))[0] ?? null;
 }
 
 function bestBramble(s: SiegeState, kind: DefenderId, worst = false): number | null {
   let best: number | null = null, bestN = worst ? Infinity : -1;
   for (const p of s.placed) {
     if (p.kind !== 'bramble') continue;
-    const n = coverage(s, kind, p.cell) * (worst ? 1 : 1 + 0.12 * companionsOf(s, kind, p.cell).length);
+    const n = coverage(s, kind, p.cell) * (worst ? 1 : 1 + 0.12 * companionsOf(s, kind, p.cell).length + 0.12 * kinOf(s, kind, p.cell));
     if (worst ? n < bestN : n > bestN) { bestN = n; best = p.id; }
   }
   return best;
@@ -178,16 +200,38 @@ const ECONOMIES: Record<string, Economy> = {
 };
 
 /** Gifts in the order a mazer likes them, when it can use them. */
-const LIKES: GiftId[] = ['companions', 'oldhands', 'pruning', 'mulch', 'nightshade', 'firstlight', 'vigour', 'whetstone', 'heatwave', 'tailwind', 'spring', 'barbs', 'tangle', 'scarecrow', 'duck', 'hawthorn',
-  'windfall', 'honeyflow', 'gleaning', 'seedbank', 'wildflowers', 'boots', 'tales', 'tea', 'thrift', 'oak', 'purestrain'];
+const LIKES: GiftId[] = ['companions', 'kinship', 'newmoon', 'leafmould', 'oldhands', 'pruning', 'mulch', 'nightshade', 'firstlight', 'vigour', 'whetstone', 'heatwave', 'tailwind', 'spring', 'barbs', 'tangle', 'scarecrow', 'duck', 'hawthorn',
+  'windfall', 'honeyflow', 'gleaning', 'seedbank', 'wildflowers', 'boots', 'tales', 'tea', 'thrift', 'oak', 'scion', 'thermals', 'purestrain'];
 const pickGift = (s: SiegeState): SiegeState => (s.offer ? act(s, { type: 'gift', gift: s.offer.slice().sort((a, b) => LIKES.indexOf(a) - LIKES.indexOf(b))[0]! }) : s);
 
+/** The Flock: birds fly to brambles that see a good deal more of the pests' ways. */
+function resettle(s: SiegeState): SiegeState {
+  if (s.folk !== 'flock') return s;
+  for (const p of s.placed.filter((x) => x.kind !== 'bramble' && x.kind !== 'hive')) {
+    const id = bestBramble(s, p.kind);
+    const to = s.placed.find((x) => x.id === id);
+    if (to && coverage(s, p.kind, to.cell, p.level) > 1.2 * coverage(s, p.kind, p.cell, p.level)) s = act(s, { type: 'move', id: p.id, cell: to.cell });
+  }
+  return s;
+}
+
+/** The next graft worth having: on the branch with the most defenders, one side or the other by the season and the branch. */
+function graftFor(s: SiegeState, side: string | undefined): string | null {
+  const on = (e: Element) => s.placed.reduce((n, p) => n + (DEFENDERS[p.kind].elements.includes(e) ? DEFENDERS[p.kind].tier * (1 + p.level) : 0), 0);
+  const free = s.elements.flatMap((e) => ([0, 1] as const).filter((t) => !graftAt(s, e, t) && (t === 0 || graftAt(s, e, 0))).slice(0, 1).map((t) => ({ e, t, worth: on(e) / graftPrice(s, t) })))
+    .filter((x) => on(x.e) >= 8 * (x.t + 1)).sort((a, b) => b.worth - a.worth)[0];
+  if (!free) return null;
+  const n = Number(s.seed.slice(3)) + folkOf(s).branches.indexOf(free.e) + free.t;
+  return graftsOf(free.e, free.t)[side === 'left' ? 0 : side === 'right' ? 1 : Math.floor(n / 2 + n) % 2]!.id;
+}
+
 function build(s: SiegeState, kind: 'maze' | 'plain' | 'brambles', eco: Economy): SiegeState {
-  s = pickGift(s);
+  s = resettle(pickGift(s));
   const f = fieldNow(s);
   const walls = wallsOf(f);
   const spots = kind === 'plain' ? besideOf(f) : walls.flat();
   const grows = kind !== 'brambles';
+  let planted = 0;
   for (let guard = 0; guard < 600; guard++) {
     const price = unlockPrice(s);
     if (grows && price !== null) {
@@ -217,12 +261,16 @@ function build(s: SiegeState, kind: 'maze' | 'plain' | 'brambles', eco: Economy)
       const cost = improvePrice(s, item);
       if (cost !== null && spare >= cost + eco.reserve) { s = act(s, { type: 'improve', item }); continue; }
     }
+    // A graft, once a branch has enough defenders on it to be worth one.
+    if (grows && s.wave >= 5) {
+      const g = graftFor(s, flag('--grafts'));
+      if (g && flag('--grafts') !== 'none' && spare >= graftPrice(s, graftById(g)!.tier) + 6) { s = act(s, { type: 'graft', graft: g }); continue; }
+    }
     const grown = s.placed.filter((p) => p.kind !== 'bramble' && p.kind !== 'hive').length;
     const built = walls.filter((wall) => wall.every((c) => s.placed.some((p) => p.cell === c))).length;
     const want = grows ? wanted(s) : null;
     const first = kind === 'maze' ? walls[0]!.find((c) => !s.placed.some((p) => p.cell === c) && !plantBlocker(s, c)) : undefined;
-    const up = s.placed.filter((p) => p.kind !== 'bramble' && p.kind !== 'hive' && p.level < maxLevel(p.kind) && spare >= costOf(p.kind, p.level + 1, s))
-      .sort((a, b) => coverage(s, b.kind, b.cell, b.level) - coverage(s, a.kind, a.cell, a.level))[0];
+    const up = byWorth(s.placed.filter((p) => p.kind !== 'bramble' && p.kind !== 'hive' && p.level < maxLevel(p.kind) && spare >= costOf(p.kind, p.level + 1, s)), (p) => worthOf(s, p))[0];
     const pace = 2 * (kind === 'maze' ? built : 3);
     if (up && want && costOf(up.kind, up.level + 1, s) <= costOf(want, 0, s) && grown >= pace) { s = act(s, { type: 'upgrade', id: up.id }); continue; }
     if (want && first === undefined && grown < pace + 2) {
@@ -231,27 +279,24 @@ function build(s: SiegeState, kind: 'maze' | 'plain' | 'brambles', eco: Economy)
       if (id !== null) { s = act(s, { type: 'grow', id, into: want }); continue; }
     }
     const next = spots.find((c) => !s.placed.some((p) => p.cell === c) && !plantBlocker(s, c));
-    if (next !== undefined) {
+    // Once the tree opens up, only so many brambles a wave, so the walls don't take every coin.
+    if (next !== undefined && (!grows || s.wave < 9 || planted < 6)) {
       if (spare < costOf('bramble')) break;
       s = act(s, { type: 'plant', cell: next });
+      planted++;
       continue;
     }
     if (!grows) break;
     if (price !== null && s.wave >= 14 && spare >= price + 10) {
-      const e = ELEMENT_IDS.find((x) => !s.elements.includes(x));
+      const e = folkOf(s).branches.find((x) => !s.elements.includes(x));
       if (e) { s = act(s, { type: 'unlock', element: e }); continue; }
     }
-    let done = false;
-    for (const p of s.placed) {
-      const all = growthsOf(s, p).filter((x) => x.open && DEFENDERS[p.kind].tier >= 1 && spare >= costOf(x.into, 0, s));
-      // Hybrids first, spread about; one elder of a kind, where it helps its neighbours.
-      const count = (k: DefenderId) => s.placed.filter((q) => q.kind === k).length;
-      const g = all.sort((a, b) => count(a.into) * (a.needs.length ? 1 : 3) - count(b.into) * (b.needs.length ? 1 : 3))[0];
-      if (g) { s = act(s, { type: 'grow', id: p.id, into: g.into }); done = true; break; }
-    }
-    if (done) continue;
-    const ups = s.placed.filter((p) => p.kind !== 'bramble' && p.level < maxLevel(p.kind) && spare >= costOf(p.kind, p.level + 1, s))
-      .sort((a, b) => (a.kind === 'hive' ? 1 : 0) - (b.kind === 'hive' ? 1 : 0) || coverage(s, b.kind, b.cell, b.level) - coverage(s, a.kind, a.cell, a.level));
+    // Up the tree: hybrids spread about, one elder of a kind, each where it reaches the most for its coins.
+    const count = (k: DefenderId) => s.placed.filter((q) => q.kind === k).length;
+    const best = byWorth(s.placed.filter((p) => p.kind !== 'bramble' && p.level >= maxLevel(p.kind)).flatMap((p) => growthsOf(s, p).filter((x) => x.open && spare >= costOf(x.into, 0, s)).map((g) => ({ p, g }))),
+      ({ p, g }) => (power(g.into, 1) * coverage(s, g.into, p.cell, 1) - power(p.kind, p.level) * coverage(s, p.kind, p.cell, p.level)) / costOf(g.into, 0, s) / (1 + count(g.into) * (g.needs.length ? 1 : 3)))[0];
+    if (best) { s = act(s, { type: 'grow', id: best.p.id, into: best.g.into }); continue; }
+    const ups = byWorth(s.placed.filter((p) => p.kind !== 'bramble' && p.level < maxLevel(p.kind) && spare >= costOf(p.kind, p.level + 1, s)), (p) => (p.kind === 'hive' ? -1 : worthOf(s, p)));
     if (ups.length) { s = act(s, { type: 'upgrade', id: ups[0]!.id }); continue; }
     if (want && spare >= costOf(want, 0, s)) { const id = bestBramble(s, want); if (id !== null) { s = act(s, { type: 'grow', id, into: want }); continue; } }
     break;
@@ -263,11 +308,11 @@ function build(s: SiegeState, kind: 'maze' | 'plain' | 'brambles', eco: Economy)
 function options(s: SiegeState): SiegeAction[][] {
   const out: SiegeAction[][] = [];
   const spots = new Map<DefenderId, number>();
-  for (const e of s.elements) { const k = ELEMENTS[e].defender; const id = bestBramble(s, k); if (id !== null) spots.set(k, id); }
+  for (const e of s.elements) { const k = BRANCHES[e].defender; const id = bestBramble(s, k); if (id !== null) spots.set(k, id); }
   for (const [into, id] of spots) out.push([{ type: 'grow', id, into }]);
   const price = unlockPrice(s);
   if (price !== null && price <= s.coins && !s.gifts.includes('purestrain')) {
-    for (const e of ELEMENT_IDS) if (!s.elements.includes(e)) { const id = bestBramble(s, ELEMENTS[e].defender); if (id !== null) out.push([{ type: 'unlock', element: e }, { type: 'grow', id, into: ELEMENTS[e].defender }]); }
+    for (const e of folkOf(s).branches) if (!s.elements.includes(e)) { const id = bestBramble(s, BRANCHES[e].defender); if (id !== null) out.push([{ type: 'unlock', element: e }, { type: 'grow', id, into: BRANCHES[e].defender }]); }
   }
   const ups = s.placed.filter((p) => p.kind !== 'bramble').sort((a, b) => (b.dealt ?? 0) - (a.dealt ?? 0));
   for (const p of ups.filter((x) => x.level < maxLevel(x.kind)).slice(0, 5)) out.push([{ type: 'upgrade', id: p.id }]);
@@ -378,9 +423,10 @@ export function hands(s: SiegeState): WaveMove[] {
   return w.moves;
 }
 
-const fixed = flag('--keeper'), sides = flag('--skills');
-export function play(map: string, skill: SkillId, bot: (s: SiegeState) => SiegeState, i: number, keeper: KeeperId | 'none' = (fixed as KeeperId | 'none' | undefined) ?? KEEPER_IDS[(i + Math.floor(i / 4)) % 4]!): SiegeState {
-  let s = newSiege(`LAB${i}`, `LAB${i}`, map, skill);
+const fixed = flag('--keeper'), sides = flag('--skills'), whose = flag('--folk') as FolkId | undefined;
+export function play(map: string, skill: SkillId, bot: (s: SiegeState) => SiegeState, i: number, keeper: KeeperId | 'none' = (fixed as KeeperId | 'none' | undefined) ?? KEEPER_IDS[(i + Math.floor(i / 4)) % 4]!, folk: FolkId = whose ?? 'wild'): SiegeState {
+  keeper = FOLK[folk].keeper ?? keeper;
+  let s = newSiege(`LAB${i}`, `LAB${i}`, map, skill, undefined, undefined, folk);
   const side = (n: number) => (sides === 'left' ? 0 : sides === 'right' ? 1 : ((i + n) % 2) as 0 | 1);
   const powers = bot === BOTS.Hands || bot === BOTS.Keen;
   while (s.phase === 'build') {
@@ -405,6 +451,19 @@ if (process.argv[1]?.endsWith('siege.ts')) {
   const levels = (flag('--levels')?.split(',') as SkillId[] | undefined) ?? SKILL_IDS;
   const bots = flag('--bots')?.split(',') ?? ['Mazer', 'Plain'];
   if (GIFT_IDS.some((g) => !LIKES.includes(g))) throw new Error('the lab has no opinion of a gift');
+  // One line for each folk, over every garden together: how many seasons they win, and how far they get.
+  if (args.includes('--table')) {
+    const folk = whose ? [whose] : FOLK_IDS;
+    for (const level of levels) for (const f of folk) for (const bot of flag('--bots')?.split(',') ?? ['Hands']) {
+      // Every garden gets seasons of its own, or one hard run of waves would count in all of them. Eleven apart, so that
+      // first branches and keepers take turns in each.
+      const all = maps.map((id, m) => Array.from({ length: seasons }, (_, i) => play(id, level, BOTS[bot]!, i * 11 + m, undefined, f)));
+      const flat = all.flat(), won = (l: SiegeState[]) => l.filter((s) => s.phase === 'won').length;
+      const reach = flat.reduce((n, s) => n + (s.phase === 'won' ? 21 + s.seedlings / 10 : s.wave), 0) / flat.length;
+      console.log(`${level.padEnd(10)} ${bot.padEnd(6)} ${FOLK[f].name.replace('The ', '').padEnd(12)} ${String(won(flat)).padStart(3)}/${flat.length}  reach ${reach.toFixed(1)}  ${maps.map((id, i) => `${id} ${won(all[i]!)}`).join('  ')}`);
+    }
+    process.exit(0);
+  }
   for (const id of maps) {
     const m = MAPS.find((x) => x.id === id)!;
     const f = fieldOf(m);
@@ -417,6 +476,8 @@ if (process.argv[1]?.endsWith('siege.ts')) {
           report(`${level} ${k === 'none' ? 'no keeper' : KEEPERS[k].name}`, done);
           if (verbose && k !== 'none') console.log(`      level ${done.map((s) => levelOf(s.keeper!.learned)).join(' ')}, stopped ${done.map((s) => s.keeper!.stopped).join(' ')}`);
         }
+      } else if (args.includes('--folks')) {
+        for (const f of FOLK_IDS) report(`${level} ${FOLK[f].name.replace('The ', '')}`, Array.from({ length: seasons }, (_, i) => play(id, level, BOTS[flag('--bots') ?? 'Hands']!, i, undefined, f)));
       } else if (args.includes('--economy')) {
         for (const [name, eco] of Object.entries(ECONOMIES)) report(`${level} ${name}`, Array.from({ length: seasons }, (_, i) => play(id, level, (s) => build(s, 'maze', eco), i)));
       } else {

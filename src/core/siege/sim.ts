@@ -9,7 +9,7 @@ import {
 import { KEEPER, KEEPERS, type KeeperId, type Traits } from '../../content/keepers';
 import { type Field, type Pt, type Route, airRoute, cellNear, cellOn, fieldOf, groundRoute, headingAt, hopOf, leapAt, lineFrom, pointAt, underAt, walksOf } from './field';
 import { type KeeperNow, levelOf, traitsOf } from './keeper';
-import { type Garden, type Standing, type Stats, cellsOf, statsOf } from './stats';
+import { type Garden, type Standing, type Stats, cellsOf, liftersOf, statsOf } from './stats';
 import { type Coming, strengthAt, waveQueue } from './waves';
 
 export interface Mob {
@@ -34,9 +34,14 @@ export interface Mob {
   pushRest: number;
   /** Stands still until this tick. */
   stunned: number;
+  /** Can't be stunned again until this tick; times it's been pushed back. */
+  stunRest: number;
+  pushes: number;
   /** Loses this share of its strength each second until this tick, and the defender it's down to. */
   venom: number;
   venomUntil: number;
+  /** The most the venom can take each second. */
+  venomMost: number;
   venomBy: { dealt: number; stopped: number } | null;
   /** Takes this much more harm until this tick. */
   mark: number;
@@ -62,10 +67,17 @@ export interface Tower {
   /** The tick it can strike again, and the tick it wakes if a wasp stung it. */
   ready: number;
   wakes: number;
+  /** The pest it struck last, how many times in a row, and its strikes this wave. */
+  prey: number;
+  streak: number;
+  strikes: number;
   /** Harm done and pests stopped this wave. */
   dealt: number;
   stopped: number;
 }
+
+/** A cloud or ring on the ground: harm each second to what walks through it, and slower steps. */
+export interface Patch { at: Pt; radius: number; from: number; until: number; harm: number; slow: number; by: Tower }
 
 /** The keeper in a wave. */
 export interface Hero {
@@ -135,6 +147,7 @@ export interface WaveSim {
   tick: number;
   mobs: Mob[];
   towers: Tower[];
+  patches: Patch[];
   hero: Hero | null;
   /** Pests still to come in, in order, with the ticks each arrives. */
   queue: Coming[];
@@ -187,14 +200,15 @@ export function newWaveSim(s: Siege & { placed: readonly (Standing & { aim?: Aim
   const blocked = new Set(s.placed.map((p) => p.cell));
   const walks = walksOf(f, blocked)!;
   const ground = walks.map((walk) => groundRoute(f, walk));
-  const byCell = cellsOf(s);
+  const byCell = cellsOf(s), lifters = liftersOf(s);
   return {
     field: f, seed: s.seed, skill: s.skill, gifts: s.gifts, waves: [tally(s.wave)], until: untilOf(s.wave, s.endless), tick: 0, mobs: [],
     // Beehives never strike: they're no towers in a wave.
     towers: s.placed.filter((p) => p.kind !== 'hive').map((p) => ({
-      id: p.id, kind: p.kind, level: p.level, cell: p.cell, at: f.mids[p.cell]!, aim: p.aim ?? DEFENDERS[p.kind].aim ?? 'first', stats: statsOf(s, p, byCell),
-      ready: 0, wakes: 0, dealt: 0, stopped: 0,
+      id: p.id, kind: p.kind, level: p.level, cell: p.cell, at: f.mids[p.cell]!, aim: p.aim ?? DEFENDERS[p.kind].aim ?? 'first', stats: statsOf(s, p, byCell, lifters),
+      ready: 0, wakes: 0, prey: 0, streak: 0, strikes: 0, dealt: 0, stopped: 0,
     })),
+    patches: [],
     hero: heroOf(s, f), queue: waveQueue(s, s.wave), next: 0, ground, air: f.entries.map((_, e) => airRoute(f, e)),
     hops: f.entries.map((_, e) => { const hop = hopOf(f, blocked, e); return hop ? groundRoute(f, hop) : ground[e]!; }),
     nextId: 1, eaten: 0, stopped: 0, leaked: 0, earned: 0, power: { acorns: 0, rain: 0 }, moves: [], events: [], done: false,
@@ -246,7 +260,7 @@ function spawn(w: WaveSim, kind: PestId, o: { wave: number; scale: number; entry
   const hp = Math.max(1, Math.round(PESTS[kind].hp * o.scale * (o.giant ? SIEGE.giant.hp : 1) * 10) / 10);
   const m: Mob = {
     id: w.nextId++, kind, hp, max: hp, wave: o.wave, scale: o.scale, giant: !!o.giant, entry: o.entry, route: o.route ?? null, d: o.d,
-    slowUntil: 0, slow: 1, pushRest: 0, stunned: 0, venom: 0, venomUntil: 0, venomBy: null, mark: 0, markUntil: 0, held: false, born: w.tick, stung: w.tick, brooded: w.tick, broods: 0, hurt: -99,
+    slowUntil: 0, slow: 1, pushRest: 0, pushes: 0, stunned: 0, stunRest: 0, venom: 0, venomUntil: 0, venomBy: null, venomMost: 0, mark: 0, markUntil: 0, held: false, born: w.tick, stung: w.tick, brooded: w.tick, broods: 0, hurt: -99,
   };
   w.mobs.push(m);
   return m;
@@ -258,9 +272,19 @@ const slowTo = (w: WaveSim, m: Mob, slow: number, seconds: number) => {
   m.slowUntil = Math.max(m.slowUntil, w.tick + secs(seconds));
 };
 
-const stun = (w: WaveSim, m: Mob, seconds: number) => { m.stunned = Math.max(m.stunned, w.tick + secs(seconds * (PESTS[m.kind].boss ? SIEGE.stunBoss : 1))); };
-function poison(w: WaveSim, m: Mob, share: number, seconds: number, by: { dealt: number; stopped: number }) {
-  if (w.tick >= m.venomUntil || share >= m.venom) { m.venom = share; m.venomBy = by; }
+/** Stops a pest where it is. A longer stun can take over from one that's holding, but once it lets go there's a rest before the next. */
+const stun = (w: WaveSim, m: Mob, seconds: number) => {
+  if (m.stunned <= w.tick && m.stunRest > w.tick) return;
+  m.stunned = Math.max(m.stunned, w.tick + secs(seconds * (PESTS[m.kind].boss ? SIEGE.stunBoss : 1)));
+  m.stunRest = m.stunned + secs(SIEGE.stunRest);
+};
+/** Leaves a pest open to more harm. While one mark lasts, a weaker one can't replace it. */
+function markTo(w: WaveSim, m: Mob, more: number, seconds: number) {
+  if (m.markUntil > w.tick && m.mark > more) return;
+  m.mark = more; m.markUntil = Math.max(m.markUntil, w.tick + secs(seconds));
+}
+function poison(w: WaveSim, m: Mob, share: number, seconds: number, by: { dealt: number; stopped: number }, most: number) {
+  if (w.tick >= m.venomUntil || share >= m.venom) { m.venom = share; m.venomBy = by; m.venomMost = most; }
   m.venomUntil = Math.max(m.venomUntil, w.tick + secs(seconds));
 }
 
@@ -295,8 +319,8 @@ function heroHit(w: WaveSim, h: Hero, m: Mob, times: number, shield: number) {
   h.dealt += took;
   if (t.ends && m.hp > 0 && !pest.boss && m.hp < m.max * t.ends) m.hp = 0;
   if (t.slow < 1) slowTo(w, m, t.slow, t.slowFor);
-  if (t.mark) { m.mark = t.mark; m.markUntil = w.tick + secs(t.markFor); }
-  if (t.venom) poison(w, m, t.venom, t.venomFor, h);
+  if (t.mark) markTo(w, m, t.mark, t.markFor);
+  if (t.venom) poison(w, m, t.venom, t.venomFor, h, t.harm * SIEGE.venomMost);
   if (before > 0 && m.hp <= 0) heroStopped(w, h, m);
 }
 function heroStopped(w: WaveSim, h: Hero, m: Mob) {
@@ -497,22 +521,45 @@ export function stepWave(w: WaveSim) {
     }
     const targets = inReach.slice(0, st.targets);
     const hit = new Set<Mob>();
+    // Harder for every other pest in reach, on every so many strikes, and for each strike in a row on the same one.
+    t.strikes++;
+    if (st.ramp) { if (targets[0]!.id === t.prey) t.streak++; else { t.prey = targets[0]!.id; t.streak = 0; } }
+    const all = harm * (1 + st.crowd * Math.min(10, inReach.length - 1)) * (st.nth && t.strikes % st.nth === 0 ? st.nthTimes : 1) * (1 + Math.min(st.rampMost, st.ramp * t.streak));
+    let stops = 0;
     const strike = (m: Mob, keeps = 1) => {
-      const fl = PESTS[m.kind].moves === 'flies';
+      const pest = PESTS[m.kind], fl = pest.moves === 'flies';
       if (hit.has(m) || (fl && st.air === 'no')) return;
       hit.add(m);
       const before = m.hp;
-      const took = hurt(w, m, harm * keeps * (fl && st.air === 'double' ? 2 : 1), pierce, shieldOf(m));
+      const times = (fl && st.air === 'double' ? 2 : 1) * (m.hp >= m.max ? st.fresh : 1) * (m.giant || pest.boss ? st.big : 1) * (m.hp <= m.max / 2 ? st.low : 1)
+        * (st.pins > 1 && (m.held || m.stunned > w.tick || m.slowUntil > w.tick) ? st.pins : 1);
+      const took = hurt(w, m, all * keeps * times, pierce, shieldOf(m));
       t.dealt += took;
-      if (before > 0 && m.hp <= 0) t.stopped++;
+      if (st.ends && m.hp > 0 && !pest.boss && m.hp < m.max * st.ends) { t.dealt += m.hp; m.hp = 0; }
+      if (before > 0 && m.hp <= 0) {
+        t.stopped++; stops++;
+        if (st.coinEvery && t.stopped % st.coinEvery === 0) { w.earned++; tallyOf(w, m.wave).earned++; w.events.push({ t: 'found', at: pos.get(m)!, coins: 1 }); }
+      }
+      if (st.mark) markTo(w, m, st.mark, st.markFor);
       if (st.slow < 1) slowTo(w, m, st.slow, st.slowFor);
       if (st.stun && m.hp > 0) stun(w, m, st.stun);
-      if (st.venom && m.hp > 0) poison(w, m, st.venom, st.venomFor, t);
+      if (st.venom && m.hp > 0) poison(w, m, st.venom, st.venomFor, t, harm * SIEGE.venomMost);
       if (st.push && m.hp > 0 && m.pushRest <= w.tick) {
-        m.d = Math.max(0, m.d - st.push * (PESTS[m.kind].boss || m.giant ? SIEGE.pushBoss : 1));
+        m.d = Math.max(0, m.d - st.push * (PESTS[m.kind].boss || m.giant ? SIEGE.pushBoss : 1) * SIEGE.pushWears ** m.pushes++);
         m.pushRest = w.tick + secs(SIEGE.pushRest);
       }
     };
+    if (st.line) {
+      // Everything along the line through the pest it goes for, out to the end of its reach.
+      const aim = pos.get(targets[0]!)!, d = Math.hypot(aim.x - t.at.x, aim.y - t.at.y) || 1, ux = (aim.x - t.at.x) / d, uy = (aim.y - t.at.y) / d;
+      for (const [o, p] of pos) {
+        const dx = p.x - t.at.x, dy = p.y - t.at.y, along = dx * ux + dy * uy;
+        if (o.hp > 0 && along >= 0 && along <= range && Math.abs(dx * uy - dy * ux) <= SIEGE.lineWidth) strike(o);
+      }
+      t.ready = w.tick + Math.max(1, secs(st.every / pace));
+      w.events.push({ t: 'strike', tower: t.id, to: [{ x: t.at.x + ux * range, y: t.at.y + uy * range }] });
+      continue;
+    }
     for (const m of targets) {
       strike(m);
       if (st.splash) {
@@ -531,8 +578,19 @@ export function stepWave(w: WaveSim) {
       strike(next, keeps);
     }
     if (!hit.size) continue;
-    t.ready = w.tick + Math.max(1, secs(st.every / pace));
+    if (st.patch) w.patches.push({ at: to[0]!, radius: st.patch.radius, from: w.tick, until: w.tick + secs(st.patch.seconds), harm: st.patch.harm * (by ? 1 + by.auraHarm : 1), slow: st.patch.slow, by: t });
+    t.ready = w.tick + Math.max(1, secs((st.every / pace) * (st.frenzy && stops ? SIEGE.frenzy : 1)));
     w.events.push({ t: 'strike', tower: t.id, to });
+  }
+
+  // Clouds and rings on the ground. A pest in two takes the harm of both.
+  if (w.patches.length) {
+    w.patches = w.patches.filter((p) => p.until > w.tick);
+    for (const c of w.patches) for (const [m, p] of pos) {
+      if (m.hp <= 0 || PESTS[m.kind].moves === 'flies' || Math.hypot(p.x - c.at.x, p.y - c.at.y) > c.radius) continue;
+      c.by.dealt += hurt(w, m, c.harm * SIEGE.tick, true, 0);
+      if (m.hp <= 0) c.by.stopped++; else slowTo(w, m, c.slow, 0.3);
+    }
   }
 
   const alive: Mob[] = [];
@@ -540,7 +598,7 @@ export function stepWave(w: WaveSim) {
   for (const m of w.mobs) {
     const pest = PESTS[m.kind], route = routeFor(w, m);
     if (m.hp > 0 && m.venomUntil > w.tick) {
-      const took = Math.min(m.hp, m.max * m.venom * SIEGE.tick * (pest.boss ? SIEGE.venomBoss : 1));
+      const took = Math.min(m.hp, Math.min(m.venomMost, m.max * m.venom * (pest.boss ? SIEGE.venomBoss : 1)) * SIEGE.tick);
       m.hp -= took;
       if (m.venomBy) { m.venomBy.dealt += took; if (m.hp <= 0) { if (m.venomBy === w.hero) heroStopped(w, w.hero, m); else m.venomBy.stopped++; } }
     }
@@ -549,6 +607,9 @@ export function stepWave(w: WaveSim) {
       w.stopped++; w.earned += coins; t.stopped++; t.earned += coins;
       w.events.push({ t: 'stopped', at, kind: m.kind, coins, giant: m.giant });
       if (h) learn(w, h, m, at);
+      if (m.venomUntil > w.tick && m.venomBy && m.venomBy !== h && (m.venomBy as Tower).stats.contagion) {
+        for (const [o, p] of pos) if (o !== m && o.hp > 0 && Math.hypot(p.x - at.x, p.y - at.y) <= SIEGE.contagion) poison(w, o, m.venom, (m.venomBy as Tower).stats.venomFor, m.venomBy, m.venomMost);
+      }
       if (pest.child) {
         // What flies out of a pest that walked takes off from there, straight for the bed.
         const takesOff = PESTS[pest.child.kind].moves === 'flies' && pest.moves !== 'flies';
@@ -568,7 +629,7 @@ export function stepWave(w: WaveSim) {
       let best: Tower | null = null, bestD: number = pest.stings.range;
       for (const t of w.towers) {
         const d = Math.hypot(t.at.x - at.x, t.at.y - at.y);
-        if (t.kind !== 'bramble' && t.wakes <= w.tick && d <= bestD) { best = t; bestD = d; }
+        if (t.kind !== 'bramble' && !t.stats.wary && t.wakes <= w.tick && d <= bestD) { best = t; bestD = d; }
       }
       if (isUp(w, h) && Math.hypot(h.at.x - at.x, h.at.y - at.y) <= bestD) { h.spirit -= h.t.spirit * KEEPER.sting; h.blow = w.tick; m.stung = w.tick; w.events.push({ t: 'sting', tower: 0, from: at }); }
       else if (best) { best.wakes = w.tick + secs(pest.stings.seconds); m.stung = w.tick; w.events.push({ t: 'sting', tower: best.id, from: at }); }

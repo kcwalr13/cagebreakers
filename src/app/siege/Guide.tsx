@@ -4,27 +4,29 @@
  */
 import { useState } from 'preact/hooks';
 import {
-  DEFENDERS, type DefenderId, ELDERS, GREATS, ELEMENTS, ELEMENT_IDS, GIFTS, PESTS, type PestId, POWERS, POWER_IDS, SEASON_WAVES, SHED, SHED_IDS, SIEGE, type ShedId, skillById,
+  DEFENDERS, type DefenderId, GIFTS, PESTS, type PestId, POWERS, POWER_IDS, SEASON_WAVES, SHED, SHED_IDS, SIEGE, type ShedId, skillById,
 } from '../../content/siege';
+import { BRANCHES, FOLK, FOLK_IDS, type FolkId } from '../../content/siege-folk';
+import { KEEPERS } from '../../content/keepers';
 import { mapById } from '../../content/siege-maps';
-import { bonusOf, costOf, hybridOf, improvePrice, maxLevel } from '../../core/siege/run';
+import { type SiegeState, bonusOf, costOf, folkOf, improvePrice, maxLevel } from '../../core/siege/run';
 import { biteOf, giftAfter } from '../../core/siege/sim';
-import { statsOf } from '../../core/siege/stats';
+import { isNight, statsOf } from '../../core/siege/stats';
 import { Icon } from '../Icon';
 import type { IconName } from '../icons';
 import { screen, sheet } from '../nav';
 import { setSetting, settings } from '../settings';
 import { play, unlockAudio } from '../sound';
-import { StatTags, elementClass, income } from './Dock';
+import { StatTags, income } from './Dock';
 import { GIFT_ICON } from './Overlays';
-import type { CreatureId } from './art';
 import { KeeperGuide } from './Keeper';
 import { Portrait, coinWord, theGarden, waveKinds } from './Portrait';
+import { GraftList, NodeCard, TreePicture } from './Tree';
+import { soft, tierName } from './words';
 import { improveShed, playing, siege, siegeBook, startOver } from './state';
 
 const Close = () => <button class="icon-btn" onClick={() => (sheet.value = null)} aria-label="Close"><Icon name="close" /></button>;
 const SHED_ICON: Record<ShedId, IconName> = { compost: 'compost', thorns: 'thorns', frame: 'frame', can: 'can' };
-const tierName = (k: DefenderId) => { const d = DEFENDERS[k]; return d.tier === 0 ? 'What everything grows from' : k === 'hive' ? 'Grown from a bramble' : d.tier === 1 ? ELEMENTS[d.elements[0]!].name : d.tier === 3 ? `Great defender of ${d.elements.map((e) => ELEMENTS[e].name.toLowerCase()).join(', ').replace(/, (\w+)$/, ' and $1')}` : d.elements.length === 2 ? `Hybrid of ${d.elements.map((e) => ELEMENTS[e].name.toLowerCase()).join(' and ')}` : `Elder of ${ELEMENTS[d.elements[0]!].name.toLowerCase()}`; };
 
 const PEST_ORDER: PestId[] = ['slug', 'snail', 'aphids', 'aphid', 'moth', 'beetle', 'grasshopper', 'caterpillar', 'shieldbug', 'mole', 'wasp', 'greatSnail', 'stagBeetle', 'waspQueen'];
 
@@ -42,16 +44,27 @@ function PestCard({ id }: { id: PestId }) {
   );
 }
 
-function DefenderCard({ id }: { id: DefenderId }) {
-  const d = DEFENDERS[id], lv = d.levels[0]!, best = d.levels[d.levels.length - 1]!;
+/** Every folk's tree, one at a time: its rule, its defenders, and its grafts. */
+function DefenderGuide() {
+  const s = siege.value, mine = s && s.phase === 'build' ? folkOf(s) : null, [id, setId] = useState<FolkId>(mine?.id ?? 'wild'), [on, pick] = useState<DefenderId | null>(null);
+  const folk = FOLK[id], now = mine?.id === id ? s : null;
   return (
-    <li class={`gs-entry ${elementClass(id)}`}>
-      <span class="gs-entry-art"><Portrait id={id} size={56} level={d.tier >= 2 ? 1 : 0} /></span>
-      <span class="gs-entry-text"><b>{d.name}</b> <small>{tierName(id)}</small><br />{d.text}
-        {id === 'hive' ? <span class="gs-tags">{d.levels.map((l, i) => <span key={i}><b>{l.honey}</b> coins a wave at {i + 1}</span>)}</span>
-          : id === 'bramble' ? null : <span class="gs-tags"><span><b>{lv.damage}–{best.damage}</b> harm</span><span><b>{lv.range}–{best.range}</b> reach</span><span>every <b>{lv.every}</b> s</span>{d.pierce ? <span class="t">through armour</span> : null}{d.air === 'double' ? <span class="t">flyers ×2</span> : d.air === 'yes' ? <span class="t">flyers too</span> : null}</span>}
-      </span>
-    </li>
+    <>
+      <div class="gs-folkseg" role="group" aria-label="Whose defenders">
+        {FOLK_IDS.map((f) => <button key={f} aria-pressed={id === f} onClick={() => { setId(f); pick(null); }}><Portrait id={BRANCHES[FOLK[f].branches[0]!].defender} size={34} level={1} /><small>{soft(FOLK[f].name.replace('The ', '').replace(' Garden', ''))}</small></button>)}
+      </div>
+      <p>{folk.text} {folk.keeper ? `Led by ${KEEPERS[folk.keeper].name}.` : 'Any keeper can lead them.'}</p>
+      <p class="gs-rule"><b>{folk.rule.name}.</b> {folk.rule.text}</p>
+      <TreePicture folk={folk} s={now} on={on} pick={(k) => pick(on === k ? null : k)} />
+      {on ? <NodeCard k={on} s={now} /> : <p class="muted-sm">Tap anyone to see what they do. Upgrade a defender twice, and it can grow into those above it. {folk.id === 'wild' ? 'An element grows into its own elder or, with a second element, a hybrid. A hybrid needs a third element for a great defender.' : 'Each branch forks in two, then meets again in its great defender, which needs a second branch.'} A garden has room for one of each great defender, and one legend, which needs every {folk.word}.</p>}
+      <h3 class="gs-h3">Grafts</h3>
+      <GraftList folk={folk} s={null} />
+      <h3 class="gs-h3">In every garden</h3>
+      <ul class="gs-entries">
+        <li class="gs-entry el-none"><span class="gs-entry-art"><Portrait id="bramble" size={56} /></span><span class="gs-entry-text"><b>Bramble</b> <small>What everything grows from</small><br />{DEFENDERS.bramble.text}</span></li>
+        <li class="gs-entry el-hive"><span class="gs-entry-art"><Portrait id="hive" size={56} /></span><span class="gs-entry-text"><b>Beehive</b> <small>Grown from a bramble</small><br />{DEFENDERS.hive.text}<span class="gs-tags">{DEFENDERS.hive.levels.map((l, i) => <span key={i}><b>{l.honey}</b> coins a wave at {i + 1}</span>)}</span></span></li>
+      </ul>
+    </>
   );
 }
 
@@ -67,24 +80,7 @@ export function SiegeGuide({ tab: first }: { tab?: Tab }) {
       </div>
       {tab === 'how' ? <HowTo /> : tab === 'keepers' ? <KeeperGuide /> : tab === 'pests' ? (
         <ul class="gs-entries">{PEST_ORDER.map((id) => <PestCard key={id} id={id} />)}</ul>
-      ) : (
-        <>
-          <p class="muted-sm">A bramble grows into the defender of any element you've unlocked. Upgrade it twice, and it can grow again: into its own elder, or a hybrid with another of your elements. A hybrid at its best grows once more with a third element, into one of the four great defenders. A garden has room for one of each.</p>
-          <div class="gs-tree" role="table" aria-label="What two elements make">
-            <div role="row" class="gs-tree-row head"><span role="columnheader" />{ELEMENT_IDS.map((e) => <span key={e} role="columnheader" class={`gs-tree-el el-${e}`}>{ELEMENTS[e].name}</span>)}</div>
-            {ELEMENT_IDS.map((a) => (
-              <div key={a} role="row" class="gs-tree-row">
-                <span role="rowheader" class={`gs-tree-el el-${a}`}><Portrait id={ELEMENTS[a].defender} size={34} />{DEFENDERS[ELEMENTS[a].defender].name}</span>
-                {ELEMENT_IDS.map((b) => { const k = a === b ? ELDERS[a] : hybridOf(a, b)!, have = !s || (s.elements.includes(a) && s.elements.includes(b)); return <span key={b} role="cell" class={`gs-tree-cell${have ? '' : ' far'}${a === b ? ' elder' : ''}`}><Portrait id={k} size={38} /><small>{DEFENDERS[k].name}</small></span>; })}
-              </div>
-            ))}
-          </div>
-          <ul class="gs-greats" aria-label="Great defenders">
-            {GREATS.map((g) => <li key={g}><Portrait id={g as CreatureId} size={62} level={1} /><b>{DEFENDERS[g].name}</b><small>{DEFENDERS[g].elements.map((e) => <span key={e} class={`el-${e}`}>{ELEMENTS[e].name}</span>)}</small></li>)}
-          </ul>
-          <ul class="gs-entries">{(Object.keys(DEFENDERS) as DefenderId[]).map((id) => <DefenderCard key={id} id={id} />)}</ul>
-        </>
-      )}
+      ) : <DefenderGuide />}
     </>
   );
 }
@@ -96,7 +92,9 @@ function HowTo() {
       <p><b>Make them walk.</b> Drag across the lawn to plant brambles. Pests take the shortest way left, worn into the lawn, so hedges send them the long way round. You can't close the way.</p>
       <p><b>Grow defenders.</b> Pick a defender in the dock and tap a bramble beside the path, or tap a bramble first to see what it can become. Hold a button to look before you buy. Undo takes back anything since the last wave.</p>
       <p><b>Send your keeper.</b> Tap them, then a tile, to say where they stand. While a wave plays, tap the garden and they go. Standing on the path, most hold pests up. They tire, rest and come back, and learn from what's stopped near them: one skill of two at each new level.</p>
-      <p><b>Mix your neighbours.</b> A defender strikes {Math.round(SIEGE.companion * 100)}% harder for each other element growing right beside it. A white blossom marks each pair.</p>
+      <p><b>Choose your folk.</b> Your keeper leads a folk of their own, or the Wild Garden. Each has its own tree of defenders and one rule nobody else has, so each plays its own way.</p>
+      <p><b>Climb the tree.</b> A defender at its best grows into something better, up to one legend a garden. Grafts change every defender on a branch: you choose one of each two, in the Tree.</p>
+      <p><b>Mix your tricks.</b> Kicks send a pest back a little less far each time, and one that has been stunned shakes off the next stun for a moment. Slow them, hurt them and hold them up by turns.</p>
       <p><b>Lend a hand.</b> While a wave plays, you have {POWER_IDS.map((p) => POWERS[p].name).join(' and ')}. Tap one, then the garden. Once a wave has all come in, you can call the next on top of it for extra coins.</p>
       <p><b>Take a gift.</b> After waves {Array.from({ length: SEASON_WAVES }, (_, i) => i + 1).filter(giftAfter).join(', ').replace(/, (\d+)$/, ' and $1')} you keep one of three gifts. They change the rules for the rest of the season, so let them change your plan.</p>
       <p><b>Mind the ground.</b> Rock and ponds stand in the way. Mud slows pests that walk. Rich soil reaches further. Water defenders beside a pond strike {SIEGE.pondBoost}× as hard. A rabbit hole drops a pest out of its partner.</p>
@@ -120,8 +118,8 @@ export function SiegePiece({ id }: { id: number }) {
     <>
       <div class="sheet-head"><h2>{d.name}{maxLevel(p.kind) ? <span class="gs-stars" aria-label={`Level ${p.level + 1}`}>{'★'.repeat(p.level + 1)}</span> : null}</h2><Close /></div>
       <div class="gs-piece"><Portrait id={p.kind} size={92} level={p.level} /><p>{d.text} <span class="muted">{tierName(p.kind)}.</span></p></div>
-      <StatTags st={st} kind={p.kind} />
-      {st.bonuses.length ? <ul class="gs-bonuses">{st.bonuses.map((b, i) => <li key={i}><span>{b.label}</span><b>{b.value}</b></li>)}</ul> : p.kind !== 'hive' ? <p class="muted-sm">Nothing changes its numbers yet. A different element beside it, rich soil, a sunflower or the Shed would.</p> : null}
+      <StatTags st={st} kind={p.kind} all />
+      {st.bonuses.length ? <ul class="gs-bonuses">{st.bonuses.map((b, i) => <li key={i}><span>{b.label}</span><b>{b.value}</b></li>)}</ul> : p.kind !== 'hive' ? <p class="muted-sm">Nothing changes its numbers yet. {folkOf(s).rule.name === 'Companions' ? 'A different element beside it' : 'Your folk\'s own rule'}, rich soil, a graft or the Shed would.</p> : null}
       {p.dealt !== undefined && p.kind !== 'hive' ? <p><b>{p.dealt}</b> harm in the last wave{p.dealt ? `, ${rank === 1 ? 'the most' : `number ${rank}`} in the garden` : ''}. <b>{p.stopped ?? 0}</b> pests stopped this season.</p> : null}
     </>
   );
@@ -141,8 +139,9 @@ export function SiegeWaves() {
           const kinds = waveKinds(s, w), boss = kinds.some((k) => PESTS[k.kind].boss);
           return (
             <li key={w} class={`${boss ? 'boss' : ''}${w === s.wave ? ' next' : ''}`}>
-              <span class="gs-waves-n">{w}</span>
+              <span class="gs-waves-n">{w}{isNight(s, w) ? <Icon name="moon" class="ico" /> : null}</span>
               <span class="gs-waves-k">{kinds.map((k) => <span key={k.kind}><Portrait id={k.kind} size={32} />{k.count}<small>{k.count === 1 ? PESTS[k.kind].name.toLowerCase() : PESTS[k.kind].plural}{k.giants ? `, ${k.giants} ${k.giants === 1 ? 'giant' : 'giants'}` : ''}</small></span>)}</span>
+              {isNight(s, w) ? <span class="sr-only">At night. </span> : null}
               {giftAfter(w) && w < to ? <span class="gs-waves-gift"><Icon name="gift" class="ico" /> A gift after</span> : null}
             </li>
           );
@@ -153,13 +152,10 @@ export function SiegeWaves() {
 }
 
 /** The Shed: improvements for the season, bought in ranks, and what the garden brings in. */
-export function SiegeShed() {
-  const s = siege.value;
-  if (!s) return null;
+export function ShedList({ s }: { s: SiegeState }) {
   const inc = income(s), hives = s.placed.filter((p) => p.kind === 'hive').length;
   return (
     <>
-      <div class="sheet-head"><h2>Shed</h2><span class="gs-stat coins"><Icon name="gold" class="ico gold" /><b>{s.coins}</b></span><Close /></div>
       <ul class="gs-income">
         <li><Icon name="trophy" class="ico" /><span>For holding wave {s.wave}</span><b>+{bonusOf(s.wave)}</b></li>
         <li><Icon name="interest" class="ico" /><span>Interest: {Math.round(inc.rate * 100)}% of coins kept, up to {inc.cap}{inc.interest < inc.cap ? <small> ({Math.ceil(inc.cap / inc.rate)} coins earn it all)</small> : null}</span><b>+{inc.interest}</b></li>

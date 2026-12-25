@@ -3,6 +3,7 @@ import { siege, startSiege, playing } from './state';
 import { Board } from './Board';
 import { Dock, Hud } from './Dock';
 import { KeeperChoice, SkillChoice } from './Keeper';
+import { FolkChoice } from './Tree';
 import { Banner, FirstElement, FirstSteps, GiftChoice, SeasonEnd } from './Overlays';
 
 export function SiegeScreen() {
@@ -21,6 +22,7 @@ export function SiegeScreen() {
       <GiftChoice s={s} />
       <SkillChoice s={s} />
       <KeeperChoice s={s} />
+      <FolkChoice s={s} />
       <FirstElement s={s} />
     </div>
   );

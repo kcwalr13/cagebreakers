@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import { KEEPER, KEEPERS, KEEPER_IDS, type Keeper, type KeeperId, type Knack, type Traits } from '../../content/keepers';
+import { FOLK, FOLK_IDS } from '../../content/siege-folk';
 import { type KeeperNow, choiceOf, learnedFor, levelOf, towardNext, traitsOf } from '../../core/siege/keeper';
 import type { SiegeState } from '../../core/siege/run';
 import { Icon } from '../Icon';
@@ -32,7 +33,7 @@ export function KeeperChoice({ s }: { s: SiegeState }) {
           return (
             <button key={id} class={`gs-keeper k-${id}`} aria-label={`${k.name} the ${k.animal}: ${k.role}. ${k.text}`} onClick={() => chooseKeeper(id)}>
               <span class="gs-keeper-art"><Portrait id={id} size={74} /></span>
-              <span class="gs-keeper-text"><b>{k.name} <small>the {k.animal}</small></b><em>{k.role}</em><span>{k.text}</span>{held ? <span class="gs-keeper-held"><Icon name="medal" class="ico" />{held} {held === 1 ? 'season' : 'seasons'} held</span> : null}</span>
+              <span class="gs-keeper-text"><b>{k.name} <small>the {k.animal}</small></b><em>{k.role}<small>, leads {FOLK[FOLK_IDS.find((f) => FOLK[f].keeper === id)!].name.replace('The', 'the')}</small></em><span>{k.text}</span>{held ? <span class="gs-keeper-held"><Icon name="medal" class="ico" />{held} {held === 1 ? 'season' : 'seasons'} held</span> : null}</span>
             </button>
           );
         })}

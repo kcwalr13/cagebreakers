@@ -1,5 +1,8 @@
 import { type Page as PWPage, expect, test } from '@playwright/test';
 
+// Whole waves are played here, which takes a slow machine a while.
+test.describe.configure({ timeout: 90_000 });
+
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const G = (p: PWPage, fn: string) => p.evaluate((fn) => new Function('g', `return (${fn})(g)`)((window as Any).__siege), fn);
 
@@ -38,10 +41,12 @@ async function dragRow(p: PWPage, row: number, a: number, b: number, cols = COLS
   for (let i = 1; i <= 12; i++) await p.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
   await p.mouse.up();
 }
-/** The keeper comes first in a new season, then the free element. */
-async function keeper(p: PWPage, name: string) {
+/** The keeper comes first in a new season, then who they lead, then the free element or branch. */
+async function keeper(p: PWPage, name: string, folk = 'The Wild Garden') {
   await expect(p.getByRole('dialog', { name: 'Choose your keeper' })).toBeVisible();
   await p.getByRole('button', { name: new RegExp(`^${name} the`) }).click();
+  await expect(p.getByRole('dialog', { name: 'Choose who defends the garden' })).toBeVisible();
+  await p.getByRole('button', { name: new RegExp(`^${folk}\\.`) }).click();
 }
 const kinds = (p: PWPage) => G(p, '(g) => g.state().placed.map((x) => x.kind)') as Promise<string[]>;
 const info = (p: PWPage) => p.locator('.gs-info');
@@ -71,8 +76,13 @@ test('Garden Siege: choose a garden and a level, plant, grow, spend, and play a 
   await expect(p.locator('.gs-keeper')).toHaveCount(4);
   await noSmallButtons(p);
   await shot(p, t.outputPath('siege-03-keeper.png'));
-  await keeper(p, 'Bramwell');
+  await p.getByRole('button', { name: /^Bramwell the/ }).click();
   expect(await G(p, '(g) => g.state().keeper.kind')).toBe('badger');
+  // His own folk, or the Wild Garden.
+  await expect(p.locator('.gs-folk')).toHaveCount(2);
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-03a-folk.png'));
+  await p.getByRole('button', { name: /^The Wild Garden\./ }).click();
   await expect(p.getByRole('dialog', { name: 'Pick your first element' })).toBeVisible();
   await noSmallButtons(p);
   await shot(p, t.outputPath('siege-03b-element.png'));
@@ -127,7 +137,8 @@ test('Garden Siege: choose a garden and a level, plant, grow, spend, and play a 
   expect(await G(p, '(g) => g.state().elements')).toEqual(['water', 'earth']);
 
   // The Shed.
-  await p.getByRole('button', { name: /^Shed/ }).click();
+  await p.getByRole('button', { name: /^Tree and Shed/ }).click();
+  await p.getByRole('button', { name: 'Shed', exact: true }).click();
   await expect(p.getByRole('dialog')).toContainText('Interest');
   await expect(p.getByRole('dialog')).toContainText('1 beehive');
   await p.waitForTimeout(400);
@@ -251,6 +262,13 @@ test('Garden Siege: gifts, hybrids, calling a wave early, a season won, its meda
   await shot(p, t.outputPath('siege-20b-great.png'));
   await p.getByRole('button', { name: /Grow into Kingfisher/ }).click();
   expect((await kinds(p)).filter((k) => k === 'kingfisher').length).toBe(1);
+  // And at the very top, one legend, once all four elements are open.
+  await p.getByRole('button', { name: /^Upgrade/ }).click();
+  await p.getByRole('button', { name: /^Upgrade/ }).click();
+  await p.getByRole('button', { name: /Grow into White stag/ }).click();
+  expect((await kinds(p)).filter((k) => k === 'whitestag').length).toBe(1);
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-20c-legend.png'));
 
   // After wave 3, a gift: it waits while the garden is looked at, and has to be picked before the next wave.
   await G(p, '(g) => g.act({ type: "wave" })');
@@ -293,13 +311,19 @@ test('Garden Siege: the siege of the day keeps its own place, and the field guid
   await expect(p.locator('.siege-board')).toBeVisible();
   expect(await G(p, '(g) => typeof g.state().day')).toBe('string');
   // The day chooses the keeper, the same for everyone.
-  expect(await G(p, '(g) => typeof g.state().keeper.kind')).toBe('string');
-  await p.getByRole('button', { name: /^Earth/ }).click();
+  expect(await G(p, '(g) => [typeof g.state().keeper.kind, typeof g.state().folk]')).toEqual(['string', 'string']);
+  await p.locator('.gs-pick').first().click();
   await p.getByRole('button', { name: 'Season menu' }).click();
   await p.getByRole('button', { name: 'Field guide' }).click();
   const guide = p.getByRole('dialog');
-  await expect(guide).toContainText('Porcupine');
-  await expect(guide).toContainText('Peacock');
+  // Every folk has its page: its rule, its tree and its grafts.
+  for (const [name, one] of [['Burrow', 'Wolverine'], ['Dusk', 'Barn owl'], ['Flock', 'Peregrine'], ['Undergrowth', 'Flytrap'], ['Wild', 'Porcupine']] as const) {
+    await guide.locator('.gs-folkseg button').filter({ hasText: new RegExp(`^${[...name].join('\\u00AD?')}`) }).click();
+    await expect(guide).toContainText(one);
+    await noSmallButtons(p);
+  }
+  await guide.getByRole('button', { name: /^White stag/ }).click();
+  await expect(guide).toContainText('The legend of the Wild Garden');
   await shot(p, t.outputPath('siege-30-defenders.png'));
   await guide.getByRole('button', { name: 'Keepers' }).click();
   await expect(guide).toContainText('Old Moss the Tortoise');
@@ -378,4 +402,65 @@ test('Garden Siege: a keeper is moved, sent, called, tires, and learns a skill',
   // The season comes back with him in it.
   await go(p, 'siege');
   expect(await G(p, '(g) => [g.state().keeper.kind, g.state().keeper.skills.length]')).toEqual(['badger', 1]);
+});
+
+test('Garden Siege: the Flock flies, takes grafts and climbs its tree, and night falls on the Dusk', async ({ page: p }, t) => {
+  await fresh(p);
+  await G(p, '(g) => g.start("FKKKS7", "kitchen", "sprout")');
+  await go(p, 'siege');
+  await keeper(p, 'Pip', 'The Flock');
+  await expect(p.getByRole('dialog', { name: 'Pick your first branch' })).toBeVisible();
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-50-branch.png'));
+  await p.getByRole('button', { name: /^Song/ }).click();
+  expect(await G(p, '(g) => [g.state().folk, g.state().elements[0]]')).toEqual(['flock', 'song']);
+  await G(p, '(g) => { g.coins(900); for (const cell of [35, 36, 57]) g.act({ type: "plant", cell }); g.act({ type: "grow", id: 1, into: "wren" }); }');
+
+  // A bird flies to another bramble for nothing.
+  await tapSquare(p, 3, 2);
+  await p.getByRole('button', { name: /^Move this wren/ }).click();
+  await expect(info(p)).toContainText('Tap any bramble');
+  await noSmallButtons(p);
+  const coins = await G(p, '(g) => g.state().coins');
+  await tapSquare(p, 5, 2);
+  expect(await G(p, '(g) => g.state().placed.find((x) => x.kind === "wren").cell')).toBe(57);
+  expect(await G(p, '(g) => g.state().coins')).toBe(coins);
+
+  // The tree: who grows into whom, a branch to open, and a graft that counts at once.
+  await p.getByRole('button', { name: /^Tree and Shed/ }).click();
+  const tree = p.getByRole('dialog');
+  await expect(tree).toContainText('Golden eagle');
+  await p.waitForTimeout(400);
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-51-tree.png'));
+  await tree.getByRole('button', { name: /^Swallow/ }).click();
+  await tree.getByRole('button', { name: /^Unlock sky/ }).click();
+  expect(await G(p, '(g) => g.state().elements')).toEqual(['song', 'sky']);
+  await tree.getByRole('button', { name: /^Shrill/ }).click();
+  await tree.getByRole('button', { name: /^Harmony/ }).click();
+  expect(await G(p, '(g) => g.state().grafts')).toEqual(['shrill', 'harmony']);
+  await expect(tree.getByRole('button', { name: /^Carrying notes/ })).toBeDisabled();
+  await tree.locator('.gs-graftset').first().scrollIntoViewIfNeeded();
+  await shot(p, t.outputPath('siege-52-grafts.png'));
+  await close(p);
+  // Growing: the wren at its best forks in two.
+  if (!(await p.getByRole('button', { name: /^Upgrade/ }).count())) await tapSquare(p, 5, 2);
+  await p.getByRole('button', { name: /^Upgrade/ }).click();
+  await p.getByRole('button', { name: /^Upgrade/ }).click();
+  await expect(p.getByRole('button', { name: /Grow into Blackbird/ })).toBeVisible();
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-53-fork.png'));
+  await p.getByRole('button', { name: /Grow into Skylark/ }).click();
+  expect(await kinds(p)).toContain('skylark');
+
+  // The Dusk: wave 2 comes at night, and the season comes back with everything in it.
+  await G(p, '(g) => { g.start("FKKKS7", "meadow", "sprout"); g.act({ type: "keeper", kind: "fox" }); g.act({ type: "folk", folk: "dusk" }); g.act({ type: "unlock", element: "wings" }); g.coins(200); g.act({ type: "wave" }); }');
+  await expect(p.getByRole('img', { name: 'at night' })).toBeVisible();
+  await p.waitForTimeout(1200);
+  await shot(p, t.outputPath('siege-54-night.png'));
+  await p.getByRole('button', { name: 'Waves to come' }).click();
+  await expect(p.locator('.gs-waves li').first()).toContainText('At night');
+  await close(p);
+  await go(p, 'siege');
+  expect(await G(p, '(g) => [g.state().folk, g.state().elements[0], g.state().wave]')).toEqual(['dusk', 'wings', 2]);
 });

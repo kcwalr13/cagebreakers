@@ -82,18 +82,26 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   `src/content/siege-maps.ts` drawn as rows of letters); `fieldOf` builds its `Field` of squares or hexagons (odd rows
   shifted; tile middles 1 apart, read from `f.mids`, never assume a grid) with lawn, rock, pond, mud, rich soil and
   rabbit holes, entries (gaps, taken in turn) and exits (gates). Read the field with `fieldNow(s)` and the ways with
-  `walksNow(s)`. The only thing planted is a bramble; everything else grows from one: an unlocked element's defender,
-  a beehive, and from a defender at its best a hybrid (`hybridOf`) or its element's elder (`ELDERS`), and from
-  a hybrid at its best, with a third unlocked element, a great defender (`GREATS`, one of each to a garden; see
-  `growthsOf`).
+  `walksNow(s)`. The only thing planted is a bramble; everything else grows from one: a beehive, or a defender from the
+  season's folk (below), which grows on at its best (`growthsOf`, whose `lock` says in words what's missing).
   Planting refuses a bramble that would close any entry's way. Pests `walks`, `flies`, `hops` (over walls one plant
   thick) or `digs` (straight under). `src/core/siege/waves.ts` picks each wave's theme from the season's seed and shares
   out a strength budget by each pest's `threat`; `SKILLS` holds the four levels; `src/core/siege/stats.ts` works out what
   a defender does with its companions, the Shed and the gifts, and both the sim and the screen read it. Gifts (`GIFTS`,
   offered by `giftAfter` and `offerFor`) and powers (`POWERS`) are content too. The season book
   (`src/core/siege/book.ts`) keeps a mark for each garden at each level, the pests met and the daily seasons. A season
-  lost scores only its waves held, so it can never outscore one won. Saves are `SiegeState` v5 (`migrateSiege` moves v2
-  to v4 on; a season from before keepers may still choose one).
+  lost scores only its waves held, so it can never outscore one won. Saves are `SiegeState` v6 (`migrateSiege` moves v2
+  to v5 on; older seasons are the Wild Garden's, and one from before keepers may still choose one).
+- A season has one folk (`SiegeState.folk`, null until chosen): the Wild Garden, or the keeper's own (`FOLK` in
+  `src/content/siege-folk.ts`, with their branches, defenders, `RULE` numbers and `GRAFTS`). `Element` means any `Branch`; a
+  branch's first defender is `BRANCHES[e].defender`. Tiers are 1 (starters), 2 (forks and hybrids), 3 (great defenders, one of
+  each to a garden, needing a second branch) and 4 (one legend, needing every branch). A graft is only `Mods` on every defender
+  of its branch, so a new one needs content alone; a new trick needs a field in `Tricks`, a line in `strikeOf`
+  (`src/core/siege/stats.ts`), its effect in `sim.ts` and a tag in `src/app/siege/words.ts`. The rules live in `statsOf` (kin,
+  nightfall by `isNight`, deep roots) and the `move` action (wings). `FOLK[*].harm` keeps the folk level with each other. Moths,
+  wasps, moles and grasshoppers pass the maze by, so their strength is kept low and `SIEGE.toughness` high: raise one of them
+  and a straight path starts to beat a maze. Player text calls them folk, branches (elements in the Wild Garden), grafts, great
+  defenders and legends.
 - A season has one keeper, a hero who fights (`SiegeState.keeper`, a `KeeperNow`). Who they are, their `Traits` and
   their five pairs of skills are content (`src/content/keepers.ts`); `src/core/siege/keeper.ts` works out levels, the
   pair to choose from and `traitsOf`, and the sim's `Hero` (`stepHero`, `heroCall`, `learn` in `sim.ts`) walks, holds
@@ -102,12 +110,12 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   somewhere mid-wave and using their call are `WaveMove`s (`go`, `keeper`), so waves still replay. Keepers must make a
   maze worth more, never replace it: Bramwell reaches over the hedges beside him for that reason. Player text calls
   them keepers, with names, spirit, skills and calls.
-- Garden Siege's screen: the garden is one canvas. `src/app/siege/art.ts` draws every creature, `scene.ts` the ground,
+- Garden Siege's screen: the garden is one canvas. `src/app/siege/art.ts` draws every creature with the tools in `art-kit.ts` (the folk's are in `art-folk.ts`), `scene.ts` the ground,
   trails and hedges in each of the four looks (`LOOKS`), and `stage.ts` puts a frame together and draws effects; the
   stage goes still 20 seconds after the last touch, and at once with less motion. `Board.tsx` holds the gestures,
   `Dock.tsx` the bar and the dock (which keeps one height), `Overlays.tsx` choices, banners, first steps and the season's
-  end, `Guide.tsx` the sheets, `Keeper.tsx` everything about keepers, `Gardens.tsx` the picker. Styles are in `siege.css` (`gs-`). New creatures need a drawing
-  in `art.ts`, checked in all looks with `/lab/art.html` and `/lab/gardens.html` under `npx vite`. Tests find tiles with
+  end, `Guide.tsx` the sheets, `Tree.tsx` choosing a folk, the tree, grafts and the Shed's tab, `Keeper.tsx` everything about keepers, `Gardens.tsx` the picker. Styles are in `siege.css` (`gs-`). New creatures need a drawing
+  in `art.ts` or `art-folk.ts`, checked in all looks with `/lab/art.html` and `/lab/gardens.html` under `npx vite`. Tests find tiles with
   `__siege.at(cell)`. Player text calls them pests, brambles, defenders, elders, elements, hybrids, companions, gifts,
   powers (Acorns, Downpour), beehives, honey, interest, the Shed, gardens, levels, medals, gaps, gates, waves, seedlings
   and coins. The title's three covers (`src/app/Covers.tsx`) are drawn with the same art.
@@ -115,7 +123,8 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   garden Hands (a plain mazer that uses its powers) wins most seasons at Sprout and Gardener, some at Green Thumb and
   few at Master Gardener; Plain, with no maze, wins far fewer than Mazer at Gardener (keepers and the shape of `SIEGE.toughness` both move this); Brambles, with no defenders, loses
   about wave 8; Idle loses by wave 3. `--bots Keen --levels master` (slow) looks for a master-level win,
-  `--economy` compares ways of spending, and `--keepers` compares the four and none (they should come out close, and
+  `--table` gives one line for each folk over every garden (add `--folk dusk` for one of them; run the folk side by side, it's slow)
+  and `npx tsx lab/towers.ts [folk] [--grafts]` says how much each defender or graft adds. `--economy` compares ways of spending, and `--keepers` compares the four and none (they should come out close, and
   well ahead of none). `--keeper fox` and `--skills left` fix who and which skills.
 - After a balance change: `npx tsx lab/runs.ts 400` must meet the design doc's Verification targets, and on a change that
   touches other sizes, `npx tsx lab/runs.ts 200 all 5` (and 7, 8) too. After a

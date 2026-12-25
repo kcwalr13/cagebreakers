@@ -6,10 +6,12 @@
  */
 import { batch, computed, effect, signal } from '@preact/signals';
 import {
-  type Aim, DEFENDERS, type DefenderId, type Element, ELEMENTS, GIFTS, type GiftId, POWERS, type PowerId, SEASON_WAVES, SHED, SIEGE, type ShedId, type SkillId, skillById,
+  type Aim, DEFENDERS, type DefenderId, type Element, GIFTS, type GiftId, POWERS, type PowerId, SEASON_WAVES, SHED, SIEGE, type ShedId, type SkillId, skillById,
 } from '../../content/siege';
 import { KEEPERS, type KeeperId } from '../../content/keepers';
 import { MAPS, mapById } from '../../content/siege-maps';
+import { BRANCHES, type FolkId, graftById } from '../../content/siege-folk';
+import { isNight } from '../../core/siege/stats';
 import { knackOf } from '../../core/siege/keeper';
 import { type SiegeBook, bestEver, dailySeason, emptyBook, medals, meet, migrateBook, recordSeason } from '../../core/siege/book';
 import type { Pt } from '../../core/siege/field';
@@ -62,6 +64,9 @@ export const arming = signal<PowerId | null>(null);
 export const aimedAt = signal<Pt | null>(null);
 /** Whether the keeper is in hand, waiting to be told where to stand, and the last place they were sent in a wave. */
 export const leading = signal(false);
+/** The bird in hand waiting to be told which bramble to fly to, and the tab the tree's page opens at. */
+export const moving = signal<number | null>(null);
+export const treeTab = signal<'tree' | 'shed'>('tree');
 export const sent = signal<{ at: Pt; t: number } | null>(null);
 /** Pieces just planted, grown or upgraded, for the stage to spring up. */
 export const popped: { id: number; cell: number; gold: boolean }[] = [];
@@ -111,7 +116,7 @@ function announce(title: string, text: string, tone: 'wave' | 'boss' | 'held', m
 
 function putDown() {
   selected.value = null; playing.value = null; live.value = null; siegeMessage.value = null; lastWaves.value = []; paused.value = false; history.value = [];
-  zoom.value = null; brush.value = 'bramble'; arming.value = null; leading.value = false; sent.value = null; ghost.value = null; banner.value = null; previewing.value = null;
+  zoom.value = null; brush.value = 'bramble'; arming.value = null; leading.value = false; moving.value = null; sent.value = null; ghost.value = null; banner.value = null; previewing.value = null;
 }
 
 /** Opens a slot's season without changing it. */
@@ -135,7 +140,7 @@ export function startDailySiege(again = false) {
   const day = today(), d = dailySeason(day), saved = loadSiege('daily');
   batch(() => {
     siegeSlot.value = 'daily';
-    siege.value = saved && !again ? saved : newSiege(d.seed, `d${day}`, d.map, d.skill, day, d.keeper);
+    siege.value = saved && !again ? saved : newSiege(d.seed, `d${day}`, d.map, d.skill, day, d.keeper, d.folk);
     putDown();
   });
 }
@@ -195,6 +200,14 @@ export function tapField(cell: number) {
     if (cell !== s.keeper?.post) leadTo(cell); else if (here) selected.value = here.id;
     return;
   }
+  // A bird in hand flies to the next bramble tapped.
+  if (moving.value !== null) {
+    const id = moving.value;
+    moving.value = null;
+    if (here?.kind === 'bramble') { if (doSiege({ type: 'move', id, cell }, cell)) { popped.push({ id, cell, gold: false }); selected.value = id; play('place'); buzz(8); } }
+    else if (here?.id !== id) saySiege('Birds fly to a bramble.', true);
+    return;
+  }
   if (s.keeper?.post === cell) { leading.value = true; selected.value = null; siegeMessage.value = null; play('pick'); buzz(5); return; }
   if (here) {
     // A brush holding a defender grows a bramble straight into it.
@@ -216,7 +229,7 @@ export function plantOne(cell: number) {
   const s = siege.value;
   if (!s) return;
   const into = brush.value;
-  if (!open(s, into)) { saySiege(`Unlock ${ELEMENTS[DEFENDERS[into].elements[0]!].name.toLowerCase()} first.`, true); return; }
+  if (!open(s, into)) { saySiege(`Unlock ${BRANCHES[DEFENDERS[into].elements[0]!].name.toLowerCase()} first.`, true); return; }
   if (doSiege({ type: 'plant', cell, ...(into === 'bramble' ? {} : { into }) }, cell)) spring(s.nextId, cell, into !== 'bramble');
 }
 /** What planting with the brush costs in all. */
@@ -229,7 +242,7 @@ export const brushCost = (s: SiegeState, kind: DefenderId) => costOf('bramble') 
 export function beginStroke(cell: number): boolean {
   const s = siege.value;
   if (!s || s.phase !== 'build' || playing.value || s.placed.some((p) => p.cell === cell) || s.keeper?.post === cell) return false;
-  selected.value = null; leading.value = false;
+  selected.value = null; leading.value = false; moving.value = null;
   stroke = { seen: new Set([cell]), before: s };
   strokeAt(cell);
   return true;
@@ -261,6 +274,15 @@ export function leadTo(cell: number) {
 export function chooseKeeper(kind: KeeperId) {
   if (doSiege({ type: 'keeper', kind }, -1, false)) { play('gift'); buzz([10, 30, 10]); history.value = []; }
 }
+/** Chooses who defends the garden. */
+export function chooseFolk(folk: FolkId) {
+  if (doSiege({ type: 'folk', folk }, -1, false)) { play('gift'); buzz([10, 30, 10]); history.value = []; }
+}
+/** Puts a graft on its branch. */
+export function putOnGraft(id: string) {
+  const g = graftById(id);
+  if (g && doSiege({ type: 'graft', graft: id })) { play('buy'); buzz([10, 30, 10]); saySiege(`${BRANCHES[g.branch].name}: ${g.name}. ${g.text}`); }
+}
 /** Learns one of the two skills on offer. */
 export function learnSkill(skill: string) {
   const k = siege.value?.keeper;
@@ -290,8 +312,8 @@ export function improveShed(item: ShedId) {
 export function unlockElement(e: Element) {
   if (!doSiege({ type: 'unlock', element: e })) return;
   play('gift'); buzz([10, 30, 10]);
-  const kind = ELEMENTS[e].defender;
-  if (siege.value!.placed.some((p) => p.kind === 'bramble')) saySiege(`${ELEMENTS[e].name} unlocked. Tap a bramble beside the path to grow a ${DEFENDERS[kind].name.toLowerCase()}.`, false, 4200);
+  const kind = BRANCHES[e].defender;
+  if (siege.value!.placed.some((p) => p.kind === 'bramble')) saySiege(`${BRANCHES[e].name} unlocked. Tap a bramble beside the path to grow a ${DEFENDERS[kind].name.toLowerCase()}.`, false, 4200);
   brush.value = 'bramble';
 }
 export function pickGift(gift: GiftId) {
@@ -317,14 +339,14 @@ export function beginWave() {
   if (!s || s.phase !== 'build' || playing.value) return;
   if (s.offer) { saySiege('Pick a gift first.', true); return; }
   batch(() => {
-    selected.value = null; leading.value = false; sent.value = null; lastWaves.value = []; paused.value = false; siegeMessage.value = null; history.value = []; ghost.value = null; arming.value = null; previewing.value = null; carry = 0;
+    selected.value = null; leading.value = false; moving.value = null; sent.value = null; lastWaves.value = []; paused.value = false; siegeMessage.value = null; history.value = []; ghost.value = null; arming.value = null; previewing.value = null; carry = 0;
     playing.value = { sim: startWave(s), before: s, id: ++messageId, events: [], prev: new Map(), ahead: 0 };
     siegeBook.value = meet(siegeBook.value, waveOf(s, s.wave).map((g) => g.kind));
     if (!coachSeen.value.includes('siege-steps')) dismissTip('siege-steps');
   });
   const d = describe(s, s.wave);
   if (s.keeper && s.wave - (s.records[0]?.wave ?? s.wave) < 2) saySiege(`Tap the garden to send ${KEEPERS[s.keeper.kind].name} there.`, false, 5200);
-  announce(d.title, s.wave > SEASON_WAVES ? 'Playing on' : s.wave === SEASON_WAVES ? 'The last of the season' : '', d.tone);
+  announce(d.title, s.wave > SEASON_WAVES ? 'Playing on' : s.wave === SEASON_WAVES ? 'The last of the season' : isNight(s, s.wave) ? 'Night falls' : '', d.tone);
   refreshLive();
   play(d.tone === 'boss' ? 'boss' : 'horn');
 }

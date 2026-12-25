@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFENDERS, type DefenderId, ELDERS, ELEMENTS, ELEMENT_IDS, GIFT, GREATS, GIFTS, GIFT_IDS, PESTS, POWERS, type PestId, SEASON, SEASON_WAVES, SHED, SHED_EFFECT, SIEGE, SKILLS, SKILL_IDS,
+  DEFENDERS, type DefenderId, ELDERS, ELEMENT_IDS, GIFT, GREATS, GIFTS, GIFT_IDS, PESTS, POWERS, type PestId, SEASON, SEASON_WAVES, SHED, SHED_EFFECT, SIEGE, SKILLS, SKILL_IDS,
 } from '../../content/siege';
+import { BRANCHES, FOLK, FOLK_IDS, GRAFTS, RULE, graftsOf } from '../../content/siege-folk';
 import { MAPS } from '../../content/siege-maps';
 import { distances, fieldOf, groundRoute, hopOf, walkOf, walksOf } from './field';
 import {
@@ -12,7 +13,7 @@ import { type WaveMove, type WaveSim, biteOf, callCoins, canCall, giftAfter, isU
 import { bestEver, dailySeason, emptyBook, medals, meet, migrateBook, recordSeason } from './book';
 import { KEEPER, KEEPERS, KEEPER_IDS, type KeeperId } from '../../content/keepers';
 import { choiceOf, knackOf, learnedFor, levelOf, traitsOf } from './keeper';
-import { type Standing, statsOf } from './stats';
+import { type Standing, isNight, statsOf, strikeOf } from './stats';
 import { strengthAt, toughness, waveOf, waveQueue } from './waves';
 
 const act = (s: SiegeState, a: SiegeAction) => { const r = actSiege(s, a); expect(r.reason ?? null).toBe(null); return r.state; };
@@ -428,8 +429,8 @@ describe('the tech tree', () => {
 
   it('has a hybrid for every pair of elements, made of those two', () => {
     const pairs = new Set<string>();
-    for (const a of Object.keys(ELEMENTS) as (keyof typeof ELEMENTS)[]) {
-      for (const b of Object.keys(ELEMENTS) as (keyof typeof ELEMENTS)[]) {
+    for (const a of ELEMENT_IDS) {
+      for (const b of ELEMENT_IDS) {
         if (a === b) continue;
         const h = hybridOf(a, b)!;
         expect(DEFENDERS[h].tier).toBe(2);
@@ -461,7 +462,7 @@ describe('great defenders', () => {
 
   it('do what they say: venom takes a share, a kingfisher leaps on, a peacock dazzles', () => {
     const venom = only(standing(beside('adder', 0, [4])), 'greatSnail', { giant: 'snail' });
-    venom.towers[0]!.stats.harm = 0.001;
+    venom.towers[0]!.stats.harm = 0.5;
     runWave(venom);
     expect(venom.towers[0]!.dealt).toBeGreaterThan(PESTS.snail.hp * 4 * 0.2);
     const leaps = only(standing(beside('kingfisher', 0, [3])), 'slug', 'slug', 'slug', 'slug');
@@ -749,15 +750,15 @@ describe('the gardens', () => {
   it('reads older saves: before gardens as the Kitchen Garden, before levels as a Gardener', () => {
     const v2 = { ...newSiege('OLDOLD'), v: 2 } as Record<string, unknown>;
     delete v2.map;
-    expect(migrateSiege(v2)).toMatchObject({ v: 5, map: 'kitchen', skill: 'gardener', gifts: [], keeper: null });
+    expect(migrateSiege(v2)).toMatchObject({ v: 6, folk: null, grafts: [], map: 'kitchen', skill: 'gardener', gifts: [], keeper: null });
     const v3 = { ...newSiege('OLDOLD', 'x', 'warren'), v: 3 } as Record<string, unknown>;
     for (const k of ['skill', 'gifts', 'offer', 'swaps', 'endless', 'wonWith']) delete v3[k];
-    expect(migrateSiege(v3)).toMatchObject({ v: 5, map: 'warren', skill: 'gardener', gifts: [], offer: null, swaps: 1 });
+    expect(migrateSiege(v3)).toMatchObject({ v: 6, folk: null, grafts: [], map: 'warren', skill: 'gardener', gifts: [], offer: null, swaps: 1 });
     // One from before keepers keeps everything else, and can still choose one, who has caught up a little.
     const v4 = { ...newSiege('OLDOLD', 'x', 'warren', 'master'), v: 4, wave: 9, coins: 77 } as Record<string, unknown>;
     delete v4.keeper;
     const now = migrateSiege(v4)!;
-    expect(now).toMatchObject({ v: 5, map: 'warren', skill: 'master', wave: 9, coins: 77, keeper: null });
+    expect(now).toMatchObject({ v: 6, folk: null, grafts: [], map: 'warren', skill: 'master', wave: 9, coins: 77, keeper: null });
     expect(levelOf(act(now, { type: 'keeper', kind: 'fox' }).keeper!.learned)).toBeGreaterThan(1);
     expect(migrateSiege(newSiege('NEWNEW'))).toEqual(newSiege('NEWNEW'));
     expect(migrateSiege({ v: 1, placed: [] })).toBe(null);
@@ -848,5 +849,172 @@ describe('the season book', () => {
     expect(new Set(days.map((d) => d.skill)).size).toBe(2);
     const s: SiegeState = { ...newSiege(days[0]!.seed, 'x', days[0]!.map, days[0]!.skill, '2027-01-01'), phase: 'won' };
     expect(recordSeason(emptyBook(), s).days['2027-01-01']).toBe(siegeScore(s).total);
+  });
+});
+
+describe('folk', () => {
+  /** A season with a folk, every branch open and coins to spare. */
+  const led = (folk: keyof typeof FOLK, more: Partial<SiegeState> = {}): SiegeState =>
+    ({ ...newSiege('FOLKS', 'x', 'kitchen', 'gardener', undefined, FOLK[folk].keeper ?? 'fox', folk), coins: 5000, elements: [...FOLK[folk].branches], ...more });
+  const at = (kind: DefenderId, cell: number, level = 0, more: Partial<Standing> = {}): Standing => ({ id: cell + 1, kind, level, cell, ...more });
+  const placed = (l: Standing[]) => l.map((p) => ({ ...p, spent: 0 }));
+  const c = kitchen.cellAt(5, 3);
+
+  it('each have a tree of their own: three branches, thirteen defenders, two pairs of grafts a branch', () => {
+    for (const f of FOLK_IDS) {
+      const mine = (Object.keys(DEFENDERS) as DefenderId[]).filter((k) => DEFENDERS[k].elements.some((e) => FOLK[f].branches.includes(e)));
+      const tiers = [1, 2, 3, 4].map((t) => mine.filter((k) => DEFENDERS[k].tier === t).length);
+      expect(tiers).toEqual(f === 'wild' ? [4, 10, 4, 1] : [3, 6, 3, 1]);
+      for (const b of FOLK[f].branches) {
+        expect(BRANCHES[b].folk).toBe(f);
+        for (const t of [0, 1] as const) expect(graftsOf(b, t)).toHaveLength(2);
+      }
+      // Something in every folk's first tier reaches flyers with double harm, and something goes through armour.
+      const starts = FOLK[f].branches.map((b) => DEFENDERS[BRANCHES[b].defender]);
+      expect(starts.some((d) => d.air === 'double')).toBe(true);
+      expect(starts.some((d) => d.pierce)).toBe(true);
+    }
+    expect(new Set(GRAFTS.map((g) => g.id)).size).toBe(GRAFTS.length);
+  });
+
+  it('are chosen after a keeper and before a branch, each by their own keeper', () => {
+    const s = newSiege('FOLKS');
+    expect(actSiege(s, { type: 'folk', folk: 'dusk' }).reason).toMatch(/Only Vesper/);
+    const v = act(s, { type: 'keeper', kind: 'fox' });
+    expect(act(v, { type: 'folk', folk: 'wild' }).folk).toBe('wild');
+    const d = act(act(v, { type: 'folk', folk: 'dusk' }), { type: 'unlock', element: 'shadow' });
+    expect(d).toMatchObject({ folk: 'dusk', elements: ['shadow'] });
+    expect(actSiege(d, { type: 'folk', folk: 'wild' }).ok).toBe(false);
+    expect(actSiege({ ...d, coins: 99 }, { type: 'unlock', element: 'water' }).ok).toBe(false);
+    // Unlocking a branch chooses its folk; an element, the Wild Garden.
+    expect(act(v, { type: 'unlock', element: 'glow' }).folk).toBe('dusk');
+    expect(act(v, { type: 'unlock', element: 'sun' }).folk).toBe('wild');
+  });
+
+  it('grow up their trees: a fork, a great defender with a second branch, and one legend with all three', () => {
+    const top = (kind: DefenderId, elements = FOLK.burrow.branches.slice()) => growthsOf({ folk: 'burrow', elements, placed: [] }, { kind, level: 2 });
+    expect(top('shrew').map((g) => g.into).sort()).toEqual(['stoat', 'weasel']);
+    expect(growthsOf({ folk: 'burrow', elements: ['teeth'], placed: [] }, { kind: 'shrew', level: 1 })).toEqual([]);
+    expect(top('stoat')).toMatchObject([{ into: 'wolverine', open: true }]);
+    expect(top('stoat', ['teeth'])).toMatchObject([{ into: 'wolverine', open: false, lock: '2 branches' }]);
+    expect(top('wolverine')).toMatchObject([{ into: 'bear', open: true }]);
+    expect(top('wolverine', ['teeth', 'paws'])[0]!.open).toBe(false);
+    expect(growthsOf({ folk: 'wild', elements: ['water', 'earth', 'air', 'sun'], placed: [{ kind: 'whitestag' }] }, { kind: 'heron', level: 2 })).toMatchObject([{ into: 'whitestag', open: false, taken: true }]);
+    // All the way up, from a bramble to the bear.
+    let s = act(led('burrow'), { type: 'plant', cell: c, into: 'shrew' });
+    const up = () => { for (let i = 0; i < 2; i++) s = act(s, { type: 'upgrade', id: 1 }); };
+    for (const into of ['weasel', 'wolverine', 'bear'] as const) { up(); s = act(s, { type: 'grow', id: 1, into }); }
+    expect(s.placed[0]).toMatchObject({ kind: 'bear', level: 0 });
+  });
+
+  it('take grafts: one of each two, in order, on every defender of the branch', () => {
+    let s = led('burrow', { placed: placed([at('shrew', c, 2), at('rabbit', c + 1, 2)]) });
+    expect(actSiege(s, { type: 'graft', graft: 'frenzy' }).reason).toMatch(/first two/);
+    const before = statsOf(s, s.placed[0]!), kick = statsOf(s, s.placed[1]!);
+    expect(before.pierce).toBe(false);
+    s = act(s, { type: 'graft', graft: 'sharpteeth' });
+    expect(s.coins).toBe(5000 - 22);
+    expect(statsOf(s, s.placed[0]!)).toMatchObject({ pierce: true });
+    expect(statsOf(s, s.placed[1]!)).toEqual(kick);
+    expect(actSiege(s, { type: 'graft', graft: 'litters' }).ok).toBe(false);
+    s = act(s, { type: 'graft', graft: 'frenzy' });
+    expect(statsOf(s, s.placed[0]!).harm).toBeGreaterThan(before.harm * 1.5);
+    // A hybrid takes the grafts of both its elements.
+    const w = led('wild', { placed: placed([at('toad', c, 2)]), grafts: ['longtongues', 'taproots'] });
+    const plain = statsOf({ ...w, grafts: [] }, w.placed[0]!), both = statsOf(w, w.placed[0]!);
+    expect(both.targets).toBe(plain.targets + 1);
+    expect(both.range).toBeCloseTo(plain.range + 0.9);
+    // Every graft changes something about its branch's defenders, or a rule of the whole garden's.
+    for (const g of GRAFTS) if (!['longdusk'].includes(g.id)) {
+      const mine = (Object.keys(DEFENDERS) as DefenderId[]).filter((k) => DEFENDERS[k].elements.includes(g.branch));
+      expect(mine.some((k) => JSON.stringify(strikeOf(k, 2, [g.id])) !== JSON.stringify(strikeOf(k, 2))), g.id).toBe(true);
+    }
+  });
+
+  it('each play by a rule of their own', () => {
+    const harm = (s: SiegeState, i = 0) => statsOf(s, s.placed[i]!).harm;
+    // The Burrow: kin side by side.
+    const alone = led('burrow', { placed: placed([at('shrew', c)]) }), row = led('burrow', { placed: placed([at('shrew', c), at('weasel', c + 1), at('rabbit', c - 1)]) });
+    expect(harm(row)).toBeCloseTo(harm(alone) * (1 + RULE.kin));
+    // The Dusk: every third wave at night, the last one too.
+    const dusk = led('dusk', { placed: placed([at('cat', c)]) });
+    expect([1, 2, 3, 4, 5, 20].filter((w) => isNight(dusk, w))).toEqual([2, 5, 20]);
+    expect(harm({ ...dusk, wave: 2 })).toBeCloseTo(harm({ ...dusk, wave: 3 }) * (1 + RULE.night.harm));
+    expect(harm({ ...dusk, wave: 3, grafts: ['longdusk'] })).toBeCloseTo(harm({ ...dusk, wave: 3 }) * (1 + RULE.night.harm / 2));
+    expect(isNight(led('wild'), 2)).toBe(false);
+    // The Flock: a bird flies to a bramble for nothing, and the bramble takes its place.
+    const flock = led('flock', { placed: placed([at('wren', c), at('bramble', c + 2)]) });
+    const flown = act(flock, { type: 'move', id: c + 1, cell: c + 2 });
+    expect(flown.placed.map((p) => [p.kind, p.cell])).toEqual([['wren', c + 2], ['bramble', c]]);
+    expect(flown.coins).toBe(flock.coins);
+    expect(actSiege(flock, { type: 'move', id: c + 1, cell: c + 4 }).ok).toBe(false);
+    expect(actSiege(alone, { type: 'move', id: c + 1, cell: c + 2 }).ok).toBe(false);
+    // The Undergrowth: harder for every wave it has stood, up to a point.
+    const old = (waves: number) => led('grove', { placed: placed([at('sundew', c, 0, { waves })]) });
+    expect(harm(old(4))).toBeCloseTo(harm(old(0)) * (1 + 4 * RULE.roots.each));
+    expect(harm(old(40))).toBeCloseTo(harm(old(0)) * (1 + RULE.roots.most));
+    expect(act({ ...old(2), wave: 1 }, { type: 'wave' }).placed[0]!.waves).toBe(3);
+  });
+
+  it('lift one another with songs and light, only the best of each kind unless they sing in harmony', () => {
+    const s = led('flock', { placed: placed([at('swallow', c), at('blackbird', c + 1, 2), at('wren', c - 1, 2)]) }), alone = { ...s, placed: s.placed.slice(0, 1) };
+    const harm = (x: SiegeState) => statsOf(x, x.placed[0]!).harm / statsOf(alone, alone.placed[0]!).harm;
+    expect(harm(s)).toBeCloseTo(1.55);
+    expect(harm({ ...s, grafts: ['harmony'] })).toBeCloseTo(1.55 + 0.1);
+  });
+
+  /** A wave of what's listed only, against defenders beside the straight way. */
+  const against = (folk: keyof typeof FOLK, team: Standing[], wave: number, ...k: PestId[]) => {
+    const w = startWave({ ...led(folk, { placed: placed(team), wave }), keeper: null });
+    w.queue = k.map((kind, i) => ({ tick: i * 8, kind, wave, giant: false }));
+    return w;
+  };
+  const by = (row: number) => kitchen.cellAt(row, Math.floor(kitchen.w / 2) - 1);
+
+  it('strike in ways of their own: lines, pools, marks, finishing blows, coins and spreading poison', () => {
+    const run = (w: WaveSim, each: (w: WaveSim) => void) => { while (!w.done) { stepWave(w); each(w); } return w; };
+    // A boar's charge harms every pest in its line at once.
+    let most = 0;
+    run(against('burrow', [at('boar', kitchen.cellAt(2, Math.floor(kitchen.w / 2)), 0)].map((p) => ({ ...p, cell: by(3) })), 20, 'snail', 'snail', 'snail'), (w) => { most = Math.max(most, w.mobs.filter((m) => m.hurt === w.tick - 1).length); });
+    expect(most).toBeGreaterThan(1);
+    // An ink cap leaves pools, and what walks in them slows.
+    let pools = 0, slowed = false;
+    run(against('grove', [at('inkcap', by(4), 2)], 6, 'snail', 'snail'), (w) => { pools = Math.max(pools, w.patches.length); slowed ||= w.mobs.some((m) => m.slowUntil > w.tick && m.slow <= 0.6); });
+    expect(pools).toBeGreaterThan(0);
+    expect(slowed).toBe(true);
+    // A glow-worm's light marks.
+    let marked = false;
+    run(against('dusk', [at('glowworm', by(4), 2)], 6, 'snail'), (w) => { marked ||= w.mobs.some((m) => m.markUntil > w.tick && m.mark > 0.2); });
+    expect(marked).toBe(true);
+    // A rat pays for what it stops.
+    const rat = run(against('dusk', [at('rat', by(4), 2), at('rat', by(6), 2), at('rat', by(8), 2)], 2, 'slug', 'slug', 'slug', 'slug'), () => undefined);
+    expect(rat.earned).toBeGreaterThan(rat.stopped * PESTS.slug.bounty);
+    // Poison never takes more each second than its striker could.
+    const big = against('grove', [at('flyagaric', by(4), 2)], 20, 'greatSnail');
+    run(big, (w) => { for (const m of w.mobs) if (m.venomUntil > w.tick) expect(m.venomMost).toBeLessThanOrEqual(w.towers[0]!.stats.harm * SIEGE.venomMost + 1e-6); });
+  });
+
+  it('play whole seasons the same way every time, and count what each has held', () => {
+    for (const f of FOLK_IDS) {
+      let s = led(f, { coins: 60, elements: [] });
+      s = act(s, { type: 'unlock', element: FOLK[f].branches[0]! });
+      for (const r of [2, 4, 6, 8]) s = act(s, { type: 'plant', cell: by(r), into: BRANCHES[FOLK[f].branches[0]!].defender });
+      const twice = [0, 1].map(() => { let x = s; for (let i = 0; i < 4 && x.phase === 'build'; i++) x = act(x.offer ? act(x, { type: 'gift', gift: x.offer[0]! }) : x, { type: 'wave' }); return x; });
+      expect(twice[0]).toEqual(twice[1]);
+    }
+    const won = { ...led('dusk'), phase: 'won' as const, skill: 'greenthumb' as const };
+    const book = recordSeason(recordSeason(emptyBook(), won), { ...won, skill: 'sprout' });
+    expect(book.folk.dusk).toEqual({ held: 2, at: 'greenthumb' });
+    const d = dailySeason('2026-12-25');
+    expect(FOLK[d.folk].keeper === null || FOLK[d.folk].keeper === d.keeper).toBe(true);
+  });
+
+  it('offer only the gifts a folk can use, and older seasons are the Wild Garden\'s', () => {
+    for (const f of FOLK_IDS) for (let i = 0; i < 40; i++) for (const id of offerFor({ ...led(f), seed: `S${i}` })) expect([undefined, f]).toContain(GIFTS[id].folk);
+    const v5 = { ...newSiege('OLDOLD'), v: 5, elements: ['water'], wave: 6 } as Record<string, unknown>;
+    delete v5.folk; delete v5.grafts;
+    expect(migrateSiege(v5)).toMatchObject({ v: 6, folk: 'wild', grafts: [], elements: ['water'], wave: 6 });
+    // One where nothing's been chosen yet can still choose.
+    expect(migrateSiege({ ...v5, elements: [], wave: 1 })!.folk).toBe(null);
   });
 });

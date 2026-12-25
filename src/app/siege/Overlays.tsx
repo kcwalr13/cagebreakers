@@ -4,12 +4,13 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import {
-  DEFENDERS, type DefenderId, ELEMENTS, ELEMENT_IDS, GIFTS, type GiftId, PESTS, type PestId, SEASON_WAVES, SIEGE, SKILL_IDS, SKILLS, skillById,
+  DEFENDERS, type DefenderId, GIFTS, type GiftId, PESTS, type PestId, SEASON_WAVES, SIEGE, SKILL_IDS, SKILLS, skillById,
 } from '../../content/siege';
 import { KEEPERS } from '../../content/keepers';
+import { BRANCHES } from '../../content/siege-folk';
 import { mapById } from '../../content/siege-maps';
 import { levelOf } from '../../core/siege/keeper';
-import { type SiegeState, siegeScore } from '../../core/siege/run';
+import { type SiegeState, folkOf, siegeScore } from '../../core/siege/run';
 import { coachOff, coachSeen, dismissTip } from '../coach';
 import { Icon } from '../Icon';
 import type { IconName } from '../icons';
@@ -20,22 +21,23 @@ import { banner, brush, pickGift, playOn, playing, siegeBook, siegeMedals, start
 export const GIFT_ICON: Record<GiftId, IconName> = {
   windfall: 'gWindfall', honeyflow: 'gHoneyflow', thrift: 'gThrift', gleaning: 'gGleaning', seedbank: 'gSeedbank', barbs: 'gBarbs', tangle: 'gTangle', hawthorn: 'gHawthorn', spring: 'gSpring',
   whetstone: 'gWhetstone', tailwind: 'gTailwind', heatwave: 'gHeatwave', companions: 'gCompanions', oldhands: 'gOldhands', wildflowers: 'gWildflowers', pruning: 'gPruning', mulch: 'gMulch',
-  purestrain: 'gPurestrain', vigour: 'gVigour', firstlight: 'gFirstlight', scarecrow: 'gScarecrow', duck: 'gDuck', nightshade: 'gNightshade', oak: 'gOak', tea: 'gTea', tales: 'gTales', boots: 'gBoots',
+  purestrain: 'gPurestrain', vigour: 'gVigour', firstlight: 'gFirstlight', scarecrow: 'gScarecrow', duck: 'gDuck', nightshade: 'gNightshade', oak: 'gOak', tea: 'gTea', tales: 'gTales', boots: 'gBoots', scion: 'gScion', kinship: 'gKinship', newmoon: 'gNewmoon', thermals: 'gThermals', leafmould: 'gLeafmould',
 };
 
-/** Pick your first element: a new season's first choice. */
+/** Pick your first element, or a folk's first branch: the last choice before a season begins. */
 export function FirstElement({ s }: { s: SiegeState }) {
-  if (s.elements.length || !s.keeper || s.wave > 1 || s.phase !== 'build' || playing.value) return null;
+  if (s.elements.length || !s.keeper || !s.folk || s.wave > 1 || s.phase !== 'build' || playing.value) return null;
+  const folk = folkOf(s);
   return (
-    <div class="gs-choice" role="dialog" aria-label="Pick your first element">
-      <h2>Pick your first element</h2>
-      <p>It's free. The next ones cost coins, and any two make a hybrid.</p>
-      <div class="gs-choice-four">
-        {ELEMENT_IDS.map((e) => {
-          const d = DEFENDERS[ELEMENTS[e].defender];
+    <div class="gs-choice" role="dialog" aria-label={`Pick your first ${folk.word}`}>
+      <h2>Pick your first {folk.word}</h2>
+      <p>{folk.id === 'wild' ? 'It\'s free. The next ones cost coins, and any two make a hybrid.' : 'It\'s free. The other two cost coins, and each grows a different way.'}</p>
+      <div class={`gs-choice-four${folk.id === 'wild' ? '' : ' three'}`}>
+        {folk.branches.map((e) => {
+          const d = DEFENDERS[BRANCHES[e].defender];
           return (
-            <button key={e} class={`gs-pick el-${e}`} aria-label={`${ELEMENTS[e].name}: ${d.name}. ${d.text}`} onClick={() => unlockElement(e)}>
-              <Portrait id={d.id} size={72} level={1} /><b>{ELEMENTS[e].name}</b><small>{d.name}</small><span>{d.text}</span>
+            <button key={e} class={`gs-pick el-${e}`} aria-label={`${BRANCHES[e].name}: ${d.name}. ${d.text}`} onClick={() => unlockElement(e)}>
+              <Portrait id={d.id} size={72} level={1} /><b>{BRANCHES[e].name}</b><small>{d.name}</small><span>{d.text}</span>
             </button>
           );
         })}
@@ -79,7 +81,7 @@ export function Banner() {
 export function FirstSteps({ s }: { s: SiegeState }) {
   if (coachOff.value || coachSeen.value.includes('siege-steps') || s.wave > 1 || !s.elements.length || playing.value) return null;
   const hedge = s.placed.filter((p) => p.kind === 'bramble').length, grown = s.placed.some((p) => p.kind !== 'bramble');
-  const first = DEFENDERS[ELEMENTS[s.elements[0]!].defender];
+  const first = DEFENDERS[BRANCHES[s.elements[0]!].defender];
   const step = hedge < 5 && !grown ? { n: 1, text: 'Drag across the lawn, right over the path, to plant a hedge. See how the path bends round it.', hand: true }
     : !grown ? brush.value === first.id ? { n: 2, text: 'Now tap a bramble beside the path.' } : { n: 2, text: `A hedge only scratches. Tap ${first.name} below, then a bramble beside the path.` }
       : { n: 3, text: s.keeper ? `Tap ${KEEPERS[s.keeper.kind].name}, then a tile, to say where ${KEEPERS[s.keeper.kind].they} stands. Then send for the first wave.` : 'Grow another if you can, then send for the first wave.' };
@@ -136,7 +138,7 @@ export function SeasonEnd({ s }: { s: SiegeState }) {
       </div>
       {won && !s.day ? <p class="gs-medal-won"><Icon name="medal" class="ico" /> {skill.name} medal for {theGarden(map.name)}{clean ? ', with not a seedling lost' : ''}. {siegeMedals.value.have} of {siegeMedals.value.of} medals.</p> : null}
       <SeasonLine s={s} />
-      {s.keeper ? <p class={`gs-end-keeper k-${s.keeper.kind}`}><span class="gs-keeper-art"><Portrait id={s.keeper.kind} size={52} /></span><span><b>{KEEPERS[s.keeper.kind].name}</b> reached level {levelOf(s.keeper.learned)} and stopped {s.keeper.stopped ?? 0} {s.keeper.stopped === 1 ? 'pest' : 'pests'}.</span></p> : null}
+      {s.keeper ? <p class={`gs-end-keeper k-${s.keeper.kind}`}><span class="gs-keeper-art"><Portrait id={s.keeper.kind} size={52} /></span><span><b>{KEEPERS[s.keeper.kind].name}</b>, with {folkOf(s).name.replace('The', 'the')}, reached level {levelOf(s.keeper.learned)} and stopped {s.keeper.stopped ?? 0} {s.keeper.stopped === 1 ? 'pest' : 'pests'}.</span></p> : null}
       <div class="gs-end-two">
         <section><h3>Best defenders</h3>{top.length ? <ol>{top.map((p) => <li key={p.id}><Portrait id={p.kind as DefenderId} size={34} level={p.level} /><span>{DEFENDERS[p.kind].name}</span><b>{p.stopped ?? 0}</b></li>)}</ol> : <p class="muted-sm">Nothing grew past a bramble.</p>}
           {hedges ? <p class="muted-sm">Brambles stopped {hedges} more. {stopped} stopped in all.</p> : null}</section>

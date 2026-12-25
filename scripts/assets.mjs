@@ -77,6 +77,12 @@ const used = {
   gSpring: 'water-splash', gWhetstone: 'stone-stack', gTailwind: 'wind-slap', gHeatwave: 'sunbeams', gCompanions: 'flowers', gOldhands: 'ribbon-medal', gWildflowers: 'daisy',
   gPruning: 'gardening-shears', gMulch: 'ground-sprout', gPurestrain: 'dna1', gVigour: 'beanstalk', gFirstlight: 'snowflake-1', gScarecrow: 'scarecrow', gDuck: 'duck', gNightshade: 'poison-bottle',
   gTea: 'teapot-leaves', gTales: 'white-book', gBoots: 'walking-boot',
+  gScion: 'gardening-shears', gKinship: 'three-friends', gNewmoon: 'moon', gThermals: 'heart-wings', gLeafmould: 'falling-leaf',
+  // What a graft changes
+  fxMore: 'triple-claws', fxReach: 'target-arrows', fxSlow: 'snowflake-2', fxPush: 'push', fxBurst: 'explosion-rays', fxNth: 'perspective-dice-three', fxPace: 'stopwatch', fxPoison: 'vile-fluid', fxMark: 'cracked-shield',
+  fxStun: 'knocked-out-stars', fxBig: 'giant', fxPins: 'pin', fxSun: 'sunbeams', fxSong: 'sing', fxThorn: 'thorny-vine', fxCoin: 'two-coins', fxStore: 'nest-eggs', fxCrowd: 'minions', fxEnds: 'claw-slashes', fxLow: 'bleeding-wound',
+  fxRamp: 'drum', fxFrenzy: 'fangs', fxMoon: 'moon-orbit', fxSpread: 'virus', fxEat: 'eating', fxRoots: 'tree-roots', fxCat: 'cat', fxHarm: 'muscle-up', fxPierce: 'barbed-arrow', fxLeap: 'chain-lightning', fxLight: 'lantern',
+  tree: 'family-tree', moon: 'moon', fly: 'feathered-wing',
   kBroadback: 'checked-shield', kLongclaws: 'triple-claws', kThickhide: 'healing-shield', kDugin: 'stone-stack', kRally: 'flying-flag', kOldgrudge: 'angry-eyes', kEarthshaker: 'sonic-shout',
   kHeavytread: 'lungs', kImmovable: 'stone-tower', kGrip: 'hand-grip',
   kQuickfeet: 'paw-print', kLonghunt: 'footprint', kLooseends: 'claw-slashes', kLightpaws: 'two-coins', kScent: 'nose-side', kAmbush: 'beast-eye', kTwice: 'pounce', kRestless: 'hourglass',

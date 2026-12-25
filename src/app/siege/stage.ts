@@ -4,14 +4,15 @@
  * the simulation where everything is, and never decides anything.
  */
 import { DEFENDERS, PESTS, POWERS, type PestId, type PowerId } from '../../content/siege';
+import type { FolkDefenderId } from '../../content/siege-folk';
 import { KEEPERS, type KeeperId, type Traits } from '../../content/keepers';
 import { type KeeperNow, choiceOf, levelOf, traitsOf } from '../../core/siege/keeper';
 import { type Field, type Pt, airRoute, groundRoute, headingAt, hopOf, pointAt } from '../../core/siege/field';
 import type { Placed, SiegeState } from '../../core/siege/run';
-import { type Mob, type SiegeEvent, type WaveSim, isUnder, mobLeap, routeFor } from '../../core/siege/sim';
+import { type Mob, type SiegeEvent, type Tower, type WaveSim, isUnder, mobLeap, routeFor } from '../../core/siege/sim';
 import { statsOf } from '../../core/siege/stats';
 import { type Ctx, SPRITE_BOX, STILL, mix, sprite } from './art';
-import { TOP, CELL, ELEMENT_COLOUR, type Geo, type Look, X, Y, bedSpots, drawGround, drawHedges, geoOf, hash, sproutAt, tilePath } from './scene';
+import { TOP, CELL, ELEMENT_COLOUR, MOONLIT, type Geo, type Look, X, Y, bedSpots, drawGround, drawHedges, geoOf, hash, sproutAt, tilePath } from './scene';
 
 const TAU = Math.PI * 2;
 /** Each pest's size, over a tile. */
@@ -26,6 +27,20 @@ const PEST_COLOUR: Record<PestId, string> = {
 
 /** Each keeper's size, over a tile. */
 const KEEPER_SIZE: Record<KeeperId, number> = { badger: 1.3, fox: 1.3, robin: 1.08, tortoise: 1.28 };
+
+/** How each of the folk's defenders strikes, and in what colour. */
+type StrikeLook = 'slash' | 'dart' | 'zap' | 'tongue' | 'quill' | 'ring' | 'roar' | 'line' | 'puff' | 'lob';
+const STRIKES: Record<FolkDefenderId, readonly [StrikeLook, string]> = {
+  whitestag: ['zap', '#FFF1B8'],
+  shrew: ['slash', '#FFFFFF'], rabbit: ['slash', '#FFE9C8'], woodmouse: ['dart', '#E6C870'], weasel: ['slash', '#FFD0B0'], stoat: ['ring', '#FFF3DC'], hare: ['slash', '#FFE9C8'], dormouse: ['ring', '#B9C6F0'], squirrel: ['dart', '#9A6A34'],
+  harvestmouse: ['dart', '#F2CF62'], wolverine: ['slash', '#FFB890'], boar: ['line', '#C9A27A'], beaver: ['ring', '#D9B88A'], bear: ['roar', '#E9B878'],
+  bat: ['zap', '#D9B8E8'], cat: ['slash', '#D8F08A'], glowworm: ['ring', '#D6F76E'], noctule: ['zap', '#F0C08A'], nightjar: ['dart', '#E6D6B8'], wildcat: ['slash', '#F0E48A'], rat: ['slash', '#F0B8B0'], firefly: ['zap', '#EAF46A'], moonflower: ['ring', '#CFDDFF'],
+  barnowl: ['dart', '#FFF3D0'], lynx: ['slash', '#FFE08A'], wisp: ['ring', '#8FF0E0'], wolf: ['slash', '#D9E6F2'],
+  wren: ['dart', '#F2DFBE'], woodpecker: ['slash', '#FFFFFF'], swallow: ['dart', '#7FA8E8'], blackbird: ['dart', '#F2B53A'], skylark: ['dart', '#EBD3A0'], jay: ['dart', '#6B4720'], shrike: ['slash', '#F08A7A'], swift: ['zap', '#D9CDBE'],
+  starlings: ['ring', '#A898E0'], nightingale: ['dart', '#FFE28A'], raven: ['slash', '#A8B8F0'], falcon: ['dart', '#CFE0F0'], eagle: ['dart', '#FFD98A'],
+  puffball: ['puff', '#CFC29A'], ivy: ['tongue', '#5FA048'], sundew: ['tongue', '#E2595E'], flyagaric: ['puff', '#E86A5A'], inkcap: ['lob', '#3A3158'], bindweed: ['tongue', '#7FB65A'], nettle: ['ring', '#9CCB62'], flytrap: ['slash', '#F09AA0'], pitcher: ['tongue', '#A63E48'],
+  fairyring: ['lob', '#C89AE8'], blackthorn: ['quill', '#E9DCC0'], titanarum: ['ring', '#C06AA0'], yew: ['roar', '#A97B50'],
+};
 
 export interface View { scale: number; ox: number; oy: number }
 
@@ -69,10 +84,26 @@ export class Stage {
   private nextId = 1;
   geo: Geo;
   w = 0; h = 0; dpr = 1;
+  private readonly day: Look;
+  /** The garden as it was before night fell or lifted, fading away over the new one. */
+  private dusk: { was: HTMLCanvasElement; at: number } | null = null;
 
   constructor(private canvas: HTMLCanvasElement, public field: Field, public look: Look, public calm: boolean) {
     this.g = canvas.getContext('2d')!;
     this.geo = geoOf(field);
+    this.day = look;
+  }
+
+  /** Night falls, or lifts. */
+  night(on: boolean, now: number) {
+    const want = on ? MOONLIT : this.day;
+    if (want === this.look) return;
+    if (!this.calm && this.baseKey) {
+      const was = document.createElement('canvas');
+      was.width = this.base.width; was.height = this.base.height; was.getContext('2d')!.drawImage(this.base, 0, 0);
+      this.dusk = { was, at: now };
+    }
+    this.look = want;
   }
 
   resize(w: number, h: number) {
@@ -93,7 +124,7 @@ export class Stage {
 
   /** Anything still flying about, that needs drawing until it lands. */
   busy(now: number): boolean {
-    if (this.shakeUntil > now || this.fx.length) return true;
+    if (this.shakeUntil > now || this.fx.length || this.dusk) return true;
     for (const t of this.popped.values()) if (now - t < 400) return true;
     return false;
   }
@@ -148,7 +179,7 @@ export class Stage {
           case 'adder': this.add({ k: 'tongue', from, to, c: '#8CC63F', t0: now, ms: ms + 40 }); this.add({ k: 'ring', at: to, r: Math.max(0.6, t.stats.splash), c: '#8CC63F', t0: now + 60, ms: 260, w: 4 }); break;
           case 'kingfisher': e.to.forEach((p, i) => this.add({ k: 'zap', from: i ? e.to[i - 1]! : from, to: p, c: '#35C2F0', t0: now + i * 45 * quick, ms: 190 * quick + 40 })); break;
           case 'peacock': this.add({ k: 'ring', at: from, r: t.stats.range, c: '#3FD0C2', t0: now, ms: 460 * quick + 60, w: 8 }); this.add({ k: 'ring', at: from, r: t.stats.range * 0.7, c: '#F2C230', t0: now + 80, ms: 420 * quick + 60, w: 5 }); break;
-          default: break;
+          default: this.folkStrike(t, e.to, now, ms, quick); break;
         }
       } else if (e.t === 'stopped') {
         const big = PESTS[e.kind].boss || e.giant;
@@ -185,6 +216,27 @@ export class Stage {
       }
     }
   }
+  /** How the folk's defenders strike: teeth and claws slash, seeds and beaks fly, light and yawns spread, spores puff. */
+  private folkStrike(t: Tower, to: readonly Pt[], now: number, ms: number, quick: number) {
+    const st = t.stats, from = t.at, first = to[0]!, how = STRIKES[t.kind as FolkDefenderId], c = how?.[1] ?? '#FFFFFF';
+    const ring = (at: Pt, r: number, w = 5, wait = 0, colour = c) => this.add({ k: 'ring', at, r, c: colour, t0: now + wait, ms: 340 * quick + 60, w });
+    const fly = (k: 'dart' | 'zap' | 'tongue' | 'quill') => to.forEach((p, i) => this.add({ k, from: st.leaps && i ? to[i - 1]! : from, to: p, c, t0: now + (st.leaps ? i * 45 * quick : 0), ms }));
+    switch (how?.[0]) {
+      case 'slash': to.forEach((p, i) => this.add({ k: 'slash', from: st.leaps && i ? to[i - 1]! : from, to: p, c, t0: now + (st.leaps ? i * 50 * quick : 0), ms: 180 * quick + 40 })); break;
+      case 'dart': fly('dart'); break;
+      case 'zap': fly('zap'); break;
+      case 'tongue': fly('tongue'); break;
+      case 'quill': fly('quill'); break;
+      case 'ring': ring(from, st.range, 7); break;
+      case 'roar': ring(from, st.range, 9); ring(from, st.range * 0.7, 6, 80, '#FFF6D8'); if (t.kind === 'bear' || t.kind === 'yew') this.shake(now, 120); break;
+      case 'line': this.add({ k: 'zap', from, to: first, c, t0: now, ms: 260 * quick + 40 }); this.burst(first, [this.look.soil, this.look.trail], 6, now, 1.2); break;
+      case 'puff': ring(first, Math.max(0.6, st.splash), 6); this.burst(first, [c, mix(c, '#FFFFFF', 0.5)], 6, now, 0.7, 1.2); break;
+      case 'lob': this.add({ k: 'dart', from, to: first, c, t0: now, ms }); break;
+      default: fly('dart');
+    }
+    if (st.splash && how?.[0] !== 'puff') for (const p of to) ring(p, st.splash, 4, 50);
+    if (st.big > 1 && how?.[0] === 'slash' && DEFENDERS[t.kind].tier >= 3) this.burst(first, [c, '#FFF6D8'], 5, now, 1.2);
+  }
   private shake(now: number, ms: number) { if (!this.calm) this.shakeUntil = Math.max(this.shakeUntil, now + ms); }
 
   // ---- Drawing -------------------------------------------------------------------------------------
@@ -217,6 +269,10 @@ export class Stage {
       if (nk !== this.nearKey) { this.still(this.near, v, s, o.walks); this.nearKey = nk; }
       g.drawImage(this.near, sx, sy);
     }
+    if (this.dusk) {
+      const k = 1 - (now - this.dusk.at) / 900;
+      if (k <= 0 || zoomed || this.dusk.was.width !== this.canvas.width) this.dusk = null; else { g.globalAlpha = k; g.drawImage(this.dusk.was, sx, sy); g.globalAlpha = 1; }
+    }
     g.setTransform(v.scale * dpr, 0, 0, v.scale * dpr, v.ox * dpr + sx, v.oy * dpr + sy);
     const px = v.scale * dpr, breeze = this.calm ? 0 : o.clock;
 
@@ -230,6 +286,7 @@ export class Stage {
     if (o.at.ghost) this.drawGhost(s, o.at.ghost, px);
     if (s.keeper) this.drawLead(s, s.keeper, w, o.keeper, breeze);
 
+    if (w?.patches.length) this.drawPatches(w, breeze);
     this.drawDefenders(s, w, px, now, breeze, held);
     if (w) this.drawPests(w, o, px, breeze);
     if (s.keeper) this.drawKeeper(s, s.keeper, w, o.keeper, px, now, breeze);
@@ -243,6 +300,27 @@ export class Stage {
       const t = breeze * 0.00012 + i, x = X(0) + (0.5 + 0.5 * Math.sin(t * (1 + hash(i, 1)) + i * 2)) * f.size.x * CELL, y = Y(0) + (0.5 + 0.5 * Math.cos(t * (0.8 + hash(i, 2)) + i)) * f.size.y * CELL, a = 0.3 + 0.3 * Math.sin(breeze * 0.002 + i * 1.7);
       if (a > 0.05) { g.fillStyle = `rgba(240,240,150,${a * 0.35})`; g.beginPath(); g.arc(x, y, 6, 0, TAU); g.fill(); g.fillStyle = `rgba(250,250,190,${a})`; g.beginPath(); g.arc(x, y, 1.8, 0, TAU); g.fill(); }
     }
+  }
+
+  /** Pools of ink and rings of mushrooms on the ground, coming up and dying away. */
+  private drawPatches(w: WaveSim, breeze: number) {
+    const { g } = this;
+    for (const p of w.patches) {
+      const k = Math.min(1, (w.tick - p.from) / 5, (p.until - w.tick) / 12), r = p.radius * CELL * (0.7 + 0.3 * k), x = X(p.at.x), y = Y(p.at.y), ring = p.by.kind === 'fairyring';
+      if (k <= 0) continue;
+      g.globalAlpha = k * (ring ? 0.9 : 0.72);
+      const gr = g.createRadialGradient(x, y, r * 0.1, x, y, r);
+      if (ring) { gr.addColorStop(0, 'rgba(214,170,240,.18)'); gr.addColorStop(0.8, 'rgba(190,130,230,.42)'); gr.addColorStop(1, 'rgba(190,130,230,0)'); } else { gr.addColorStop(0, '#2E2648'); gr.addColorStop(0.75, 'rgba(46,38,72,.85)'); gr.addColorStop(1, 'rgba(46,38,72,0)'); }
+      g.fillStyle = gr; g.beginPath();
+      for (let i = 0; i <= 18; i++) { const a = (i / 18) * TAU, q = r * (ring ? 1 : 0.86 + 0.14 * Math.sin(a * 3 + p.from) + 0.05 * Math.sin(a * 5 + breeze * 0.003)); g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); }
+      g.fill();
+      if (ring) for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * TAU + p.from, mx = x + Math.cos(a) * r * 0.88, my = y + Math.sin(a) * r * 0.88;
+        g.fillStyle = this.look.ink; g.beginPath(); g.ellipse(mx, my, 6, 5, 0, 0, TAU); g.fill(); g.fillStyle = i % 2 ? '#C54B8C' : '#9A5BC0'; g.beginPath(); g.ellipse(mx, my - 0.6, 4.6, 3.8, 0, 0, TAU); g.fill();
+        g.fillStyle = '#FFF6E4'; g.beginPath(); g.arc(mx - 1.4, my - 1.4, 1, 0, TAU); g.arc(mx + 1.6, my, 0.9, 0, TAU); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
   }
 
   private drawBed(s: SiegeState, n: number, breeze: number) {
@@ -407,7 +485,7 @@ export class Stage {
       if (p.kind === 'bramble') continue;
       const m = f.mids[p.cell]!, x = X(m.x), y = Y(m.y), tier = DEFENDERS[p.kind].tier;
       const hit = this.struck.get(p.id), act = hit && now - hit.at < hit.ms ? Math.max(0.01, (now - hit.at) / hit.ms) : 0;
-      let k = (tier === 3 ? 1.22 : tier === 2 ? 1.02 : 0.88) + p.level * 0.045;
+      let k = (tier === 4 ? 1.42 : tier === 3 ? 1.22 : tier === 2 ? 1.02 : 0.88) + p.level * 0.045;
       if (since < 320) { const t = since / 320; k *= 1 + Math.sin(t * Math.PI) * 0.3 * (1 - t * 0.4); }
       const size = CELL * k * (SPRITE_BOX / 100), idle = breeze ? (breeze * 0.00055 + hash(p.id, 1)) % 1 : 0;
       g.save(); g.translate(x, y - (since < 320 ? Math.sin((since / 320) * Math.PI) * 5 : 0));

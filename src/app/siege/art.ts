@@ -5,68 +5,13 @@
  */
 import type { KeeperId } from '../../content/keepers';
 import type { DefenderId, PestId } from '../../content/siege';
+import { type Ctx, type Draw, type Part, GOLD, INK, TAU, birdHead, body, both, dim, dot, ell, eye, gloss, limb, line, lit, mix, part, svg, wave, wings } from './art-kit';
+import { FOLK_DRAW, FOLK_SCALE, FOLK_STILL } from './art-folk';
 
-export type Ctx = CanvasRenderingContext2D;
+export { INK, mix, type Ctx } from './art-kit';
 export type CreatureId = PestId | KeeperId | Exclude<DefenderId, 'bramble'>;
 
-export const INK = '#22301B';
-const TAU = Math.PI * 2;
-
-// ---- Colour ----------------------------------------------------------------------------------------
-const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
-/** Mixes two colours: 0 is all of the first, 1 all of the second. */
-export function mix(a: string, b: string, k: number): string {
-  const x = rgb(a), y = rgb(b);
-  return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * k).toString(16).padStart(2, '0')).join('')}`;
-}
-const lit = (c: string, k = 0.35) => mix(c, '#FFFBE8', k);
-const dim = (c: string, k = 0.35) => mix(c, '#1B2416', k);
-
-// ---- Shapes ----------------------------------------------------------------------------------------
-const ell = (x: number, y: number, rx: number, ry = rx, rot = 0) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, rot, 0, TAU); return p; };
-const svg = (d: string) => new Path2D(d);
-
-interface Part { p: Path2D; c: string; /** Middle and size of its shading, when it's round. */ r?: [number, number, number] }
-const part = (p: Path2D, c: string, r?: [number, number, number]): Part => ({ p, c, ...(r ? { r } : {}) });
-
-/** Draws parts as one body: an ink outline round them all together, then each filled and shaded. */
-function body(g: Ctx, parts: Part[], outline = 5.5) {
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  g.strokeStyle = INK; g.lineWidth = outline;
-  for (const x of parts) g.stroke(x.p);
-  for (const x of parts) {
-    if (x.r) {
-      const [cx, cy, r] = x.r;
-      const gr = g.createRadialGradient(cx - r * 0.25, cy - r * 0.3, r * 0.1, cx, cy, r);
-      gr.addColorStop(0, lit(x.c, 0.38)); gr.addColorStop(0.55, x.c); gr.addColorStop(1, dim(x.c, 0.3));
-      g.fillStyle = gr;
-    } else g.fillStyle = x.c;
-    g.fill(x.p);
-  }
-}
-/** A limb: a thick line with an ink edge. */
-function limb(g: Ctx, pts: number[], w: number, c: string, outline = 2.6) {
-  const p = new Path2D();
-  p.moveTo(pts[0]!, pts[1]!);
-  if (pts.length === 6) p.quadraticCurveTo(pts[2]!, pts[3]!, pts[4]!, pts[5]!);
-  else for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i]!, pts[i + 1]!);
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = INK; g.lineWidth = w + outline * 2; g.stroke(p);
-  g.strokeStyle = c; g.lineWidth = w; g.stroke(p);
-}
-const line = (g: Ctx, d: string, c: string, w: number) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(svg(d)); };
-const dot = (g: Ctx, x: number, y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
-/** An eye looking ahead: white, a pupil, a glint. */
-function eye(g: Ctx, x: number, y: number, r: number, white = '#FBF8E6', pupil = INK) {
-  dot(g, x, y, r + 1.8, INK); dot(g, x, y, r, white); dot(g, x + r * 0.28, y, r * 0.58, pupil); dot(g, x + r * 0.05, y - r * 0.3, r * 0.2, '#FFFFFF');
-}
-/** Both sides of a creature that's the same above and below its middle line. */
-function both(g: Ctx, draw: (side: 1 | -1) => void) { draw(1); g.save(); g.scale(1, -1); draw(1); g.restore(); }
-const gloss = (g: Ctx, p: Path2D, a = 0.4) => { g.fillStyle = `rgba(255,255,245,${a})`; g.fill(p); };
-
 // ---- Pests -----------------------------------------------------------------------------------------
-type Draw = (g: Ctx, t: number, o: { level: number; act: number; mood: number }) => void;
-const wave = (t: number, ahead = 0) => Math.sin((t + ahead) * TAU);
 
 /** A soft body on its pale foot, the tail swinging a little, and eyes out on stalks. */
 function slugBody(g: Ctx, t: number, c: string, w = 1) {
@@ -146,15 +91,6 @@ const stagBeetle: Draw = (g, t, { mood }) => {
   dot(g, 33, -10, 2.6, '#F4D27A'); dot(g, 33, 10, 2.6, '#F4D27A');
 };
 
-function wings(g: Ctx, t: number, d: string, c: string, edge = INK, beat = 1) {
-  const k = 0.62 + 0.38 * Math.abs(wave(t * beat));
-  for (const side of [1, -1]) {
-    g.save(); g.scale(1, side * k);
-    const p = svg(d);
-    g.lineJoin = 'round'; g.strokeStyle = edge; g.lineWidth = 5; g.stroke(p); g.fillStyle = c; g.fill(p);
-    g.restore();
-  }
-}
 
 const moth: Draw = (g, t) => {
   wings(g, t, 'M4 -4C-6 -12-22 -16-36 -34C-48 -26-46 -8-32 -3C-20 1-6 0 4 -4Z', '#C9A9C4');
@@ -244,7 +180,6 @@ const waspQueen: Draw = (g, t) => {
 };
 
 // ---- Defenders -------------------------------------------------------------------------------------
-const GOLD = '#F0C84B';
 
 function frogShape(g: Ctx, o: { act: number; t: number }, c: string, belly: string, w = 1) {
   const squash = o.act ? Math.sin(o.act * Math.PI) * 4 : wave(o.t) * 0.8;
@@ -307,9 +242,6 @@ const porcupine: Draw = (g, t, { level, act }) => {
   dot(g, 48, 0, 4.6, INK); eye(g, 31, -8, 3.6); eye(g, 31, 8, 3.6);
 };
 
-function birdHead(g: Ctx, x: number, r: number, c: string, beak: string, peck: number) {
-  body(g, [part(svg(`M${x + r * 0.6 + peck} -5L${x + r + 16 + peck} 0L${x + r * 0.6 + peck} 5Z`), beak), part(ell(x + peck, 0, r, r * 0.95), c, [x + peck, 0, r])], 4.8);
-}
 const thrush: Draw = (g, t, { level, act }) => {
   const peck = act ? Math.sin(act * Math.PI) * 9 : wave(t) * 0.8;
   body(g, [part(svg('M-22 -9L-54 -12L-50 0L-54 12L-22 9Z'), '#7A5636')]);
@@ -598,16 +530,20 @@ const DRAW: Record<CreatureId, Draw> = {
   slug, snail, beetle, moth, aphids, aphid, grasshopper, mole, caterpillar, shieldbug, wasp, greatSnail, stagBeetle, waspQueen,
   hive, frog, hedgehog, thrush, marigold, toad, dragonfly, salamander, mantis, owl, bumblebee, bullfrog, porcupine, kestrel, sunflower,
   heron, adder, kingfisher, peacock, badger, fox, robin, tortoise,
+  ...FOLK_DRAW,
 };
 
 /** Creatures that stay upright, or look the same whichever way they face. */
-export const STILL: ReadonlySet<CreatureId> = new Set(['hive', 'marigold', 'sunflower']);
+export const STILL: ReadonlySet<CreatureId> = new Set<CreatureId>(['hive', 'marigold', 'sunflower', ...FOLK_STILL]);
 /** Frames in a creature's idle or walking loop, and in its strike. */
 export const LOOP = 10, STRIKE = 5;
 
 /** Draws a creature about the origin, in a 100-unit box. `t` runs its loop (0 to 1), `act` its strike (0 none, to 1). */
 export function drawCreature(g: Ctx, id: CreatureId, t = 0, level = 0, act = 0, mood = 0) {
+  const k = FOLK_SCALE[id as keyof typeof FOLK_SCALE];
+  if (k) { g.save(); g.scale(k, k); }
   DRAW[id](g, t, { level, act, mood });
+  if (k) g.restore();
 }
 
 const frames = new Map<string, HTMLCanvasElement>();

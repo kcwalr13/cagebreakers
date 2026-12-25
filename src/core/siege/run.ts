@@ -6,11 +6,12 @@
  * give the same season.
  */
 import {
-  AIMS, type Aim, DEFENDERS, type DefenderId, ELDERS, type Element, GREATS, SEASON, ELEMENTS, ELEMENT_IDS, GIFT, GIFTS, GIFT_IDS, type GiftId, HYBRIDS, type PestId, SEASON_WAVES, SHED, SHED_EFFECT,
+  AIMS, type Aim, DEFENDERS, type DefenderId, ELDERS, type Element, GREATS, SEASON, GIFT, GIFTS, GIFT_IDS, type GiftId, HYBRIDS, type PestId, SEASON_WAVES, SHED, SHED_EFFECT,
   SHED_IDS, SIEGE, SKILLS, type ShedId, type SkillId, skillById,
 } from '../../content/siege';
 import { MAPS, mapById } from '../../content/siege-maps';
 import { KEEPER, KEEPERS, type KeeperId } from '../../content/keepers';
+import { BRANCHES, FOLK, type Folk, type FolkId, GRAFTS, GRAFT_PRICES, type Graft, graftById } from '../../content/siege-folk';
 import { stream } from '../rng';
 import { type Field, cellNear, fieldOf, walksOf } from './field';
 import { type KeeperNow, choiceOf } from './keeper';
@@ -29,6 +30,9 @@ export interface Placed {
   /** Harm it did in the last wave, and pests it has stopped all season. */
   dealt?: number;
   stopped?: number;
+  /** Waves it has stood in the garden, and whether it has flown somewhere new since the last one. */
+  waves?: number;
+  moved?: boolean;
 }
 
 export interface WaveRecord {
@@ -46,7 +50,7 @@ export interface WaveRecord {
 }
 
 export interface SiegeState {
-  v: 5;
+  v: 6;
   id: string;
   seed: string;
   /** The garden: a map's id. */
@@ -62,8 +66,11 @@ export interface SiegeState {
   seedlings: number;
   placed: Placed[];
   nextId: number;
-  /** Elements unlocked, in the order they were. */
+  /** Who defends the garden: chosen after the keeper, before the first branch. Null until then, which counts as the Wild Garden. */
+  folk: FolkId | null;
+  /** Branches unlocked (the Wild Garden's are its elements), in the order they were, and the grafts on them. */
   elements: Element[];
+  grafts: string[];
   /** Ranks bought of each of the Shed's improvements. */
   shed: Record<ShedId, number>;
   /** Gifts kept, and the ones on offer now, if any: one has to be picked before the next wave. */
@@ -86,7 +93,12 @@ export type SiegeAction =
   | { type: 'grow'; id: number; into: DefenderId }
   | { type: 'upgrade'; id: number }
   | { type: 'sell'; id: number }
+  | { type: 'folk'; folk: FolkId }
   | { type: 'unlock'; element: Element }
+  /** Puts one of a branch's two next grafts on it, for the season. */
+  | { type: 'graft'; graft: string }
+  /** The Flock: flies a bird to a bramble, which takes its place. */
+  | { type: 'move'; id: number; cell: number }
   /** Buys the next rank of one of the Shed's improvements. */
   | { type: 'improve'; item: ShedId }
   /** Tells a defender which pest to strike first. */
@@ -105,28 +117,30 @@ export type SiegeAction =
 
 export interface SiegeResult { state: SiegeState; ok: boolean; reason?: string; records?: WaveRecord[] }
 
-export function newSiege(seed: string, id = seed, map = MAPS[0]!.id, skill: SkillId = 'gardener', day?: string, keeper?: KeeperId): SiegeState {
+export function newSiege(seed: string, id = seed, map = MAPS[0]!.id, skill: SkillId = 'gardener', day?: string, keeper?: KeeperId, folk: FolkId | null = null): SiegeState {
   const level = skillById(skill);
   const s: SiegeState = {
-    v: 5, id, seed, map: mapById(map).id, skill: level.id, ...(day ? { day } : {}), wave: 1, phase: 'build', coins: mapById(map).startCoins + level.coins, seedlings: level.seedlings,
-    placed: [], nextId: 1, elements: [], shed: noShed(), gifts: [], keeper: null, offer: null, swaps: 1, endless: false, wonWith: 0, records: [],
+    v: 6, id, seed, map: mapById(map).id, skill: level.id, ...(day ? { day } : {}), wave: 1, phase: 'build', coins: mapById(map).startCoins + level.coins, seedlings: level.seedlings,
+    placed: [], nextId: 1, folk, elements: [], grafts: [], shed: noShed(), gifts: [], keeper: null, offer: null, swaps: 1, endless: false, wonWith: 0, records: [],
   };
   if (keeper) s.keeper = keeperFor(s, keeper);
   return s;
 }
 
 /**
- * Reads a saved season. One from before keepers (v4) picks one where it stands. One from before levels and gifts (v3) carries on as a Gardener with no gifts;
+ * Reads a saved season. One from before the other folk (v5) is the Wild Garden's. One from before keepers (v4) picks one where it stands. One from before levels and gifts (v3) carries on as a Gardener with no gifts;
  * one from before gardens (v2) was always in the Kitchen Garden.
  */
 export function migrateSiege(s: unknown): SiegeState | null {
   const x = s as (Omit<Partial<SiegeState>, 'v'> & { v?: number }) | null;
   if (!x || !Array.isArray(x.placed) || !Array.isArray(x.elements)) return null;
-  const added = { v: 5 as const, keeper: null, skill: 'gardener' as SkillId, gifts: [], offer: null, swaps: 1, endless: false, wonWith: 0 };
-  if ((x.v === 5 || x.v === 4 || x.v === 3) && typeof x.map === 'string' && MAPS.some((m) => m.id === x.map) && x.shed) {
+  const wild = { v: 6 as const, folk: (x.elements.length ? 'wild' : null) as FolkId | null, grafts: [] as string[] };
+  const added = { ...wild, keeper: null, skill: 'gardener' as SkillId, gifts: [], offer: null, swaps: 1, endless: false, wonWith: 0 };
+  if (x.v === 6 && (!Array.isArray(x.grafts) || (x.folk && !FOLK[x.folk]))) return null;
+  if ((x.v === 6 || x.v === 5 || x.v === 4 || x.v === 3) && typeof x.map === 'string' && MAPS.some((m) => m.id === x.map) && x.shed) {
     if (x.v === 3) return { ...(x as Omit<SiegeState, 'v'>), ...added };
     if (!x.skill || !SKILLS[x.skill] || !Array.isArray(x.gifts)) return null;
-    return { ...(x as Omit<SiegeState, 'v'>), v: 5, keeper: x.keeper && KEEPERS[x.keeper.kind] ? x.keeper : null };
+    return { ...wild, ...(x as Omit<SiegeState, 'v'>), v: 6, keeper: x.keeper && KEEPERS[x.keeper.kind] ? x.keeper : null };
   }
   if (x.v === 2) return { ...(x as Omit<SiegeState, 'v' | 'map' | 'shed'>), ...added, map: MAPS[0]!.id, shed: noShed(), records: (x.records ?? []).map((r) => ({ ...r, honey: 0 })) };
   return null;
@@ -151,8 +165,24 @@ export const costOf = (kind: DefenderId, level = 0, s?: Pick<SiegeState, 'shed'>
   const list = listPrice(kind, level);
   return s ? Math.max(1, Math.ceil(list * (1 - SHED_EFFECT.discount[s.shed.frame]!))) : list;
 };
-/** Coins to unlock the next element, or null when all four are. */
-export const unlockPrice = (s: Pick<SiegeState, 'elements'>): number | null => SIEGE.elementPrices[s.elements.length] ?? null;
+/** Who defends a garden: the Wild Garden until someone else is chosen. */
+export const folkOf = (s: { folk?: FolkId | null }): Folk => FOLK[s.folk ?? 'wild'];
+/** Coins to unlock the next branch, or null when all of them are. */
+export const unlockPrice = (s: { elements: readonly Element[]; folk?: FolkId | null }): number | null =>
+  (s.elements.length < folkOf(s).branches.length ? SIEGE.elementPrices[s.elements.length] ?? null : null);
+/** Coins for a graft now. */
+export const graftPrice = (s: { gifts: readonly GiftId[] }, tier: 0 | 1): number => Math.ceil(GRAFT_PRICES[tier]! * (s.gifts.includes('scion') ? GIFT.scion : 1));
+/** Which graft a branch has at a tier, if any. */
+export const graftAt = (s: { grafts: readonly string[] }, branch: Element, tier: 0 | 1): Graft | null => GRAFTS.find((g) => g.branch === branch && g.tier === tier && s.grafts.includes(g.id)) ?? null;
+/** Why a graft can't go on, or null. */
+export function graftBlocker(s: Pick<SiegeState, 'folk' | 'elements' | 'grafts' | 'coins' | 'gifts'>, g: Graft): string | null {
+  const has = graftAt(s, g.branch, g.tier), name = BRANCHES[g.branch].name;
+  if (has) return has.id === g.id ? 'It\'s already on' : `${name} already has ${has.name} there`;
+  if (!s.elements.includes(g.branch)) return `Unlock ${name.toLowerCase()} first`;
+  if (g.tier === 1 && !graftAt(s, g.branch, 0)) return 'Put on one of the first two before this';
+  const price = graftPrice(s, g.tier);
+  return s.coins < price ? `That costs ${coins(price)}` : null;
+}
 export const blockedBy = (placed: readonly Pick<Placed, 'cell'>[]) => new Set(placed.map((p) => p.cell));
 /** The tiles pests from each gap walk this wave. A season always has a way through: planting refuses to close it. */
 export const walksNow = (s: Pick<SiegeState, 'placed' | 'map'>): number[][] => walksOf(fieldNow(s), blockedBy(s.placed))!;
@@ -167,22 +197,37 @@ export function hybridOf(a: Element, b: Element): DefenderId | null {
 /**
  * Everything a piece could grow into, unlocked or not: a bramble into each element's defender or a
  * beehive, a defender at its best into its element's elder or one of its hybrids, a hybrid at its best
- * into a great defender. `open` says whether it can now; `taken`, that the garden has its one already.
+ * into a great defender, and a great defender at its best into the folk's legend. Another folk's defenders
+ * fork in two, then meet again in their branch's great defender. `open` says whether it can now; `taken`, that the garden has its one already.
  */
-export function growthsOf(s: Pick<SiegeState, 'elements'> & { placed?: readonly Pick<Placed, 'kind'>[] }, p: Pick<Placed, 'kind' | 'level'>): { into: DefenderId; open: boolean; needs: Element[]; taken?: true }[] {
-  const def = DEFENDERS[p.kind];
+export interface Growth { into: DefenderId; open: boolean; needs: Element[]; taken?: true; lock?: string }
+export function growthsOf(s: Pick<SiegeState, 'elements'> & { folk?: FolkId | null; placed?: readonly Pick<Placed, 'kind'>[] }, p: Pick<Placed, 'kind' | 'level'>): Growth[] {
+  const def = DEFENDERS[p.kind], folk = folkOf(s);
   if (def.tier === 0) {
-    return [...ELEMENT_IDS.map((e) => ({ into: ELEMENTS[e].defender, open: s.elements.includes(e), needs: [e] })), { into: 'hive' as DefenderId, open: true, needs: [] }];
+    return [...folk.branches.map((e) => ({ into: BRANCHES[e].defender, open: s.elements.includes(e), needs: [e], lock: BRANCHES[e].name })), { into: 'hive' as DefenderId, open: true, needs: [] }];
+  }
+  if (p.level < maxLevel(p.kind)) return [];
+  // One of each great defender and one legend: `into`, once `has` says enough branches are open.
+  const one = (into: DefenderId, open: boolean, needs: Element[], lock: string): Growth => {
+    const taken = !!s.placed?.some((x) => x.kind === into);
+    return { into, open: open && !taken, needs, lock, ...(taken ? { taken: true as const } : {}) };
+  };
+  if (def.tier === 3) {
+    const missing = folk.branches.filter((e) => !s.elements.includes(e));
+    return [one(folk.legend, !missing.length, missing, folk.id === 'wild' ? 'All four' : 'All three')];
+  }
+  if (folk.id !== 'wild' && def.elements.length) {
+    const own = def.elements[0]!, next = (tier: number) => (Object.keys(DEFENDERS) as DefenderId[]).filter((k) => DEFENDERS[k].tier === tier && DEFENDERS[k].elements.length === 1 && DEFENDERS[k].elements[0] === own);
+    if (def.tier === 1) return next(2).map((into) => ({ into, open: true, needs: [] }));
+    if (def.tier === 2) return next(3).map((into) => one(into, s.elements.length >= 2, folk.branches.filter((e) => !s.elements.includes(e)), '2 branches'));
+    return [];
   }
   if (def.tier === 1 && def.elements.length && p.level === maxLevel(p.kind)) {
     const own = def.elements[0]!;
-    return [{ into: ELDERS[own], open: true, needs: [] }, ...ELEMENT_IDS.filter((e) => e !== own).map((e) => ({ into: hybridOf(own, e)!, open: s.elements.includes(e), needs: [e] }))];
+    return [{ into: ELDERS[own]!, open: true, needs: [] }, ...folk.branches.filter((e) => e !== own).map((e) => ({ into: hybridOf(own, e)!, open: s.elements.includes(e), needs: [e], lock: BRANCHES[e].name }))];
   }
   if (def.tier === 2 && def.elements.length === 2 && p.level === maxLevel(p.kind)) {
-    return ELEMENT_IDS.filter((e) => !def.elements.includes(e)).map((e) => {
-      const into = GREATS.find((g) => [...def.elements, e].every((x) => DEFENDERS[g].elements.includes(x)))!, taken = !!s.placed?.some((x) => x.kind === into);
-      return { into, open: s.elements.includes(e) && !taken, needs: [e], ...(taken ? { taken: true as const } : {}) };
-    });
+    return folk.branches.filter((e) => !def.elements.includes(e)).map((e) => one(GREATS.find((g) => [...def.elements, e].every((x) => DEFENDERS[g].elements.includes(x)))!, s.elements.includes(e), [e], BRANCHES[e].name));
   }
   return [];
 }
@@ -233,7 +278,7 @@ export function finishWave(prev: SiegeState, w: WaveSim): { state: SiegeState; r
   s.seedlings = seedlings;
   s.coins += records.reduce((n, r) => n + r.earned + r.bonus + r.interest + r.honey, 0);
   const did = new Map(w.towers.map((t) => [t.id, t]));
-  for (const p of s.placed) { const t = did.get(p.id); if (t) { p.dealt = Math.round(t.dealt); p.stopped = (p.stopped ?? 0) + t.stopped; } }
+  for (const p of s.placed) { const t = did.get(p.id); if (t) { p.dealt = Math.round(t.dealt); p.stopped = (p.stopped ?? 0) + t.stopped; } if (p.kind !== 'bramble') p.waves = (p.waves ?? 0) + records.length; delete p.moved; }
   // The keeper stays where they were last sent, with what they've learned.
   if (s.keeper && w.hero) s.keeper = { ...s.keeper, learned: Math.round(w.hero.learned * 10) / 10, post: cellNear(w.field, w.hero.post) ?? s.keeper.post, dealt: Math.round(w.hero.dealt), stopped: (s.keeper.stopped ?? 0) + w.hero.stopped };
   const last = w.waves[w.waves.length - 1]!.wave;
@@ -247,12 +292,12 @@ export function finishWave(prev: SiegeState, w: WaveSim): { state: SiegeState; r
 }
 
 /** The gifts on offer: three the garden can use and doesn't have, from the season's seed. */
-export function offerFor(s: Pick<SiegeState, 'seed' | 'gifts' | 'elements' | 'swaps' | 'wave' | 'keeper'>): GiftId[] {
+export function offerFor(s: Pick<SiegeState, 'seed' | 'gifts' | 'elements' | 'swaps' | 'wave' | 'keeper'> & { folk?: FolkId | null }): GiftId[] {
   const rng = stream(s.seed, `siege.gifts:${s.wave}:${s.swaps}`);
   const n = s.gifts.length;
   const fits = GIFT_IDS.filter((id) => {
     const g = GIFTS[id];
-    return !s.gifts.includes(id) && (!g.keeper || !!s.keeper) && (!g.needs || s.elements.includes(g.needs)) && (g.mono === undefined || s.elements.length <= g.mono)
+    return !s.gifts.includes(id) && (!g.keeper || !!s.keeper) && (!g.folk || g.folk === folkOf(s).id) && (!g.needs || s.elements.includes(g.needs)) && (g.mono === undefined || s.elements.length <= g.mono)
       && (g.until === undefined || n <= g.until) && (g.from === undefined || n >= g.from);
   });
   return rng.shuffle(fits).slice(0, SIEGE.gifts);
@@ -315,7 +360,7 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
       const g = growthsOf(s, p).find((x) => x.into === a.into);
       if (!g) return refuse(prev, p.level < maxLevel(p.kind) ? `Upgrade it to its best first` : `A ${DEFENDERS[p.kind].name.toLowerCase()} can't grow into that`);
       if (g.taken) return refuse(prev, `There's room for only one ${DEFENDERS[a.into].name.toLowerCase()} in a garden`);
-      if (!g.open) return refuse(prev, `Unlock ${g.needs.map((e) => ELEMENTS[e].name.toLowerCase()).join(' and ')} first`);
+      if (!g.open) return refuse(prev, g.lock === '2 branches' ? 'Unlock a second branch first' : `Unlock ${g.needs.map((e) => BRANCHES[e].name.toLowerCase()).join(' and ')} first`);
       const cost = costOf(a.into, 0, s);
       if (s.coins < cost) return refuse(prev, `That costs ${coins(cost)}`);
       s.coins -= cost;
@@ -352,11 +397,43 @@ export function actSiege(prev: SiegeState, a: SiegeAction): SiegeResult {
       s.shed[a.item]++;
       return { state: s, ok: true };
     }
+    case 'folk': {
+      const f = FOLK[a.folk];
+      if (!f) return refuse(prev, 'No such folk');
+      if (s.elements.length) return refuse(prev, `${folkOf(s).name} already defends this garden`);
+      if (f.keeper && f.keeper !== s.keeper?.kind) return refuse(prev, `Only ${KEEPERS[f.keeper].name} leads ${f.name}`);
+      s.folk = a.folk;
+      return { state: s, ok: true };
+    }
+    case 'graft': {
+      const g = graftById(a.graft);
+      if (!g) return refuse(prev, 'No such graft');
+      const why = graftBlocker(s, g);
+      if (why) return refuse(prev, why);
+      s.coins -= graftPrice(s, g.tier);
+      s.grafts.push(g.id);
+      return { state: s, ok: true };
+    }
+    case 'move': {
+      const p = s.placed.find((x) => x.id === a.id), to = s.placed.find((x) => x.cell === a.cell);
+      if (!p || folkOf(s).id !== 'flock' || !DEFENDERS[p.kind].elements.length) return refuse(prev, 'Only the Flock\'s birds can move');
+      if (to === p) return refuse(prev, 'It\'s already there');
+      if (!to || to.kind !== 'bramble') return refuse(prev, 'Birds fly to a bramble');
+      to.cell = p.cell; p.cell = a.cell; p.moved = true;
+      return { state: s, ok: true };
+    }
     case 'unlock': {
-      if (!ELEMENT_IDS.includes(a.element)) return refuse(prev, 'No such element');
+      if (!BRANCHES[a.element]) return refuse(prev, 'No such branch');
+      // Unlocking a branch before choosing a folk chooses the folk it belongs to.
+      if (!s.elements.length && !s.folk && a.element && BRANCHES[a.element].folk !== 'wild') {
+        const chosen = actSiege(s, { type: 'folk', folk: BRANCHES[a.element].folk });
+        return chosen.ok ? actSiege(chosen.state, a) : refuse(prev, chosen.reason!);
+      }
+      s.folk ??= 'wild';
+      if (!folkOf(s).branches.includes(a.element)) return refuse(prev, `${BRANCHES[a.element].name} isn't one of ${folkOf(s).name.replace('The', 'the')}'s ${folkOf(s).words}`);
       if (s.elements.includes(a.element)) return refuse(prev, 'Already unlocked');
       const price = unlockPrice(s)!;
-      if (s.coins < price) return refuse(prev, `Your next element costs ${coins(price)}`);
+      if (s.coins < price) return refuse(prev, `Your next ${folkOf(s).word} costs ${coins(price)}`);
       s.coins -= price;
       s.elements.push(a.element);
       return { state: s, ok: true };

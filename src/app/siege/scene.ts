@@ -5,6 +5,7 @@
  * from a fixed hash of its tile, so a garden always looks the same.
  */
 import { DEFENDERS, type DefenderId, type Element } from '../../content/siege';
+import { BRANCHES } from '../../content/siege-folk';
 import { type Field, HEX_RADIUS, type Pt } from '../../core/siege/field';
 import { type Ctx, INK, mix } from './art';
 
@@ -65,13 +66,22 @@ export const LOOKS: Record<'botanical' | 'night' | 'cottage' | 'greenhouse', Loo
   },
 };
 
+/** The garden when night falls on it: bluer and darker than any look's own, so it shows in all four. */
+export const MOONLIT: Look = {
+  ...LOOKS.night, id: 'moonlit', lawn: [mix(LOOKS.night.lawn[0], '#26407A', 0.42), mix(LOOKS.night.lawn[1], '#1E3468', 0.42), mix(LOOKS.night.lawn[2], '#33508E', 0.42)],
+  trail: mix(LOOKS.night.trail, '#4A5E96', 0.4), trailEdge: mix(LOOKS.night.trailEdge, '#24386E', 0.4), tuft: mix(LOOKS.night.tuft, '#3E62A8', 0.4), night: true,
+};
+
 /** The look the page wears now. */
 export function lookNow(): Look {
   const c = document.documentElement.classList;
   return c.contains('theme-neon') ? LOOKS.greenhouse : c.contains('theme-newsprint') ? LOOKS.cottage : c.contains('theme-dark') ? LOOKS.night : LOOKS.botanical;
 }
 
-export const ELEMENT_COLOUR: Record<Element, string> = { water: '#3F8FC4', earth: '#A06A3A', air: '#B9A7DA', sun: '#F0A92E' };
+export const ELEMENT_COLOUR: Record<Element, string> = {
+  water: '#3F8FC4', earth: '#A06A3A', air: '#B9A7DA', sun: '#F0A92E', teeth: '#C2543A', paws: '#8E7A4E', stores: '#E0A33A', wings: '#6C6CB8', shadow: '#4B4F63', glow: '#D9C63A',
+  song: '#4A97CE', beak: '#C0603A', sky: '#3FA795', spores: '#B8528A', vines: '#5E9E3C', snappers: '#D9574E',
+};
 
 // ---- Helpers ---------------------------------------------------------------------------------------
 const TAU = Math.PI * 2;
@@ -382,7 +392,9 @@ export function drawHedges(g: Ctx, f: Field, look: Look, placed: readonly Rooted
 /** A defender's bed: a pale round of leaves, ringed in its elements' colours, with a pip for each level. */
 function drawPlate(g: Ctx, f: Field, look: Look, p: Rooted) {
   const m = f.mids[p.cell]!, x = X(m.x), y = Y(m.y), els = DEFENDERS[p.kind].elements, two = DEFENDERS[p.kind].tier >= 2;
-  const r = CELL * (DEFENDERS[p.kind].tier === 3 ? 0.5 : 0.43);
+  const tier = DEFENDERS[p.kind].tier, r = CELL * (tier === 4 ? 0.58 : tier === 3 ? 0.5 : 0.43);
+  if (tier === 4) disc(g, x, y, r + 5, look.ink);
+  if (tier === 4) disc(g, x, y, r + 3.6, '#F6CE58');
   disc(g, x, y, r + 1.6, look.ink);
   if (!els.length) disc(g, x, y, r, '#E0A63C');
   else els.forEach((e, i) => { g.fillStyle = ELEMENT_COLOUR[e]; g.beginPath(); g.moveTo(x, y); const a = -Math.PI / 2 + (i * TAU) / els.length + 0.5; g.arc(x, y, r, a, a + TAU / els.length); g.fill(); });
@@ -392,7 +404,7 @@ function drawPlate(g: Ctx, f: Field, look: Look, p: Rooted) {
   if (two) { g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, r - 0.9, 0, TAU); g.stroke(); }
 }
 
-/** A blossom between two defenders that make each other stronger. */
+/** A mark between two defenders that make each other stronger: a blossom between companions, a paw between kin. */
 function drawCompanions(g: Ctx, f: Field, look: Look, placed: readonly Rooted[]) {
   const by = new Map(placed.map((p) => [p.cell, p]));
   for (const p of placed) {
@@ -401,7 +413,14 @@ function drawCompanions(g: Ctx, f: Field, look: Look, placed: readonly Rooted[])
     for (const n of f.nbrs[p.cell]!) {
       const q = by.get(n);
       if (!q || n < p.cell) continue;
-      const other = DEFENDERS[q.kind].elements;
+      const other = DEFENDERS[q.kind].elements, folk = BRANCHES[own[0]!].folk;
+      if (!other.length || (folk !== 'wild' && folk !== 'burrow')) continue;
+      if (folk === 'burrow') {
+        if (!other.some((e) => own.includes(e))) continue;
+        const a = f.mids[p.cell]!, b = f.mids[n]!, x = X((a.x + b.x) / 2), y = Y((a.y + b.y) / 2);
+        disc(g, x, y, 5.8, look.ink); disc(g, x, y, 4.4, '#FFF3D6'); disc(g, x, y + 1, 1.9, '#A0522D'); for (const [i, j] of [[-2.2, -1], [0, -2.3], [2.2, -1]] as const) disc(g, x + i, y + j, 0.95, '#A0522D');
+        continue;
+      }
       if (!other.some((e) => !own.includes(e)) && !own.some((e) => !other.includes(e))) continue;
       if (!other.length) continue;
       const a = f.mids[p.cell]!, b = f.mids[n]!, x = X((a.x + b.x) / 2), y = Y((a.y + b.y) / 2);
