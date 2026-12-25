@@ -381,8 +381,8 @@ export function drawHedges(g: Ctx, f: Field, look: Look, placed: readonly Rooted
 
 /** A defender's bed: a pale round of leaves, ringed in its elements' colours, with a pip for each level. */
 function drawPlate(g: Ctx, f: Field, look: Look, p: Rooted) {
-  const m = f.mids[p.cell]!, x = X(m.x), y = Y(m.y), els = DEFENDERS[p.kind].elements, two = DEFENDERS[p.kind].tier === 2;
-  const r = CELL * 0.43;
+  const m = f.mids[p.cell]!, x = X(m.x), y = Y(m.y), els = DEFENDERS[p.kind].elements, two = DEFENDERS[p.kind].tier >= 2;
+  const r = CELL * (DEFENDERS[p.kind].tier === 3 ? 0.5 : 0.43);
   disc(g, x, y, r + 1.6, look.ink);
   if (!els.length) disc(g, x, y, r, '#E0A63C');
   else els.forEach((e, i) => { g.fillStyle = ELEMENT_COLOUR[e]; g.beginPath(); g.moveTo(x, y); const a = -Math.PI / 2 + (i * TAU) / els.length + 0.5; g.arc(x, y, r, a, a + TAU / els.length); g.fill(); });

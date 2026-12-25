@@ -83,29 +83,40 @@ defensible default. Each milestone ends at a gate only Kyle can pass.
   shifted; tile middles 1 apart, read from `f.mids`, never assume a grid) with lawn, rock, pond, mud, rich soil and
   rabbit holes, entries (gaps, taken in turn) and exits (gates). Read the field with `fieldNow(s)` and the ways with
   `walksNow(s)`. The only thing planted is a bramble; everything else grows from one: an unlocked element's defender,
-  a beehive, and from a defender at its best a hybrid (`hybridOf`) or its element's elder (`ELDERS`; see `growthsOf`).
+  a beehive, and from a defender at its best a hybrid (`hybridOf`) or its element's elder (`ELDERS`), and from
+  a hybrid at its best, with a third unlocked element, a great defender (`GREATS`, one of each to a garden; see
+  `growthsOf`).
   Planting refuses a bramble that would close any entry's way. Pests `walks`, `flies`, `hops` (over walls one plant
   thick) or `digs` (straight under). `src/core/siege/waves.ts` picks each wave's theme from the season's seed and shares
   out a strength budget by each pest's `threat`; `SKILLS` holds the four levels; `src/core/siege/stats.ts` works out what
   a defender does with its companions, the Shed and the gifts, and both the sim and the screen read it. Gifts (`GIFTS`,
   offered by `giftAfter` and `offerFor`) and powers (`POWERS`) are content too. The season book
   (`src/core/siege/book.ts`) keeps a mark for each garden at each level, the pests met and the daily seasons. A season
-  lost scores only its waves held, so it can never outscore one won. Saves are `SiegeState` v4 (`migrateSiege` moves v2
-  and v3 on).
+  lost scores only its waves held, so it can never outscore one won. Saves are `SiegeState` v5 (`migrateSiege` moves v2
+  to v4 on; a season from before keepers may still choose one).
+- A season has one keeper, a hero who fights (`SiegeState.keeper`, a `KeeperNow`). Who they are, their `Traits` and
+  their five pairs of skills are content (`src/content/keepers.ts`); `src/core/siege/keeper.ts` works out levels, the
+  pair to choose from and `traitsOf`, and the sim's `Hero` (`stepHero`, `heroCall`, `learn` in `sim.ts`) walks, holds
+  pests up, strikes, tires and rests. A skill only changes numbers in `Traits` (`add`, `times`, `set`), so a new one
+  needs content and an icon (`k` + its id in `scripts/assets.mjs`), and new behaviour needs a trait. Sending a keeper
+  somewhere mid-wave and using their call are `WaveMove`s (`go`, `keeper`), so waves still replay. Keepers must make a
+  maze worth more, never replace it: Bramwell reaches over the hedges beside him for that reason. Player text calls
+  them keepers, with names, spirit, skills and calls.
 - Garden Siege's screen: the garden is one canvas. `src/app/siege/art.ts` draws every creature, `scene.ts` the ground,
   trails and hedges in each of the four looks (`LOOKS`), and `stage.ts` puts a frame together and draws effects; the
   stage goes still 20 seconds after the last touch, and at once with less motion. `Board.tsx` holds the gestures,
   `Dock.tsx` the bar and the dock (which keeps one height), `Overlays.tsx` choices, banners, first steps and the season's
-  end, `Guide.tsx` the sheets, `Gardens.tsx` the picker. Styles are in `siege.css` (`gs-`). New creatures need a drawing
+  end, `Guide.tsx` the sheets, `Keeper.tsx` everything about keepers, `Gardens.tsx` the picker. Styles are in `siege.css` (`gs-`). New creatures need a drawing
   in `art.ts`, checked in all looks with `/lab/art.html` and `/lab/gardens.html` under `npx vite`. Tests find tiles with
   `__siege.at(cell)`. Player text calls them pests, brambles, defenders, elders, elements, hybrids, companions, gifts,
   powers (Acorns, Downpour), beehives, honey, interest, the Shed, gardens, levels, medals, gaps, gates, waves, seedlings
   and coins. The title's three covers (`src/app/Covers.tsx`) are drawn with the same art.
 - After a change to pests, defenders, waves, levels, gifts, gardens or the economy: `npx tsx lab/siege.ts 8 -v`. In every
   garden Hands (a plain mazer that uses its powers) wins most seasons at Sprout and Gardener, some at Green Thumb and
-  few at Master Gardener; Plain, with no maze, wins fewer than Mazer at Gardener; Brambles, with no defenders, loses
-  about wave 8; Idle loses by wave 3. `--bots Keen --levels master` (slow) looks for a master-level win, and
-  `--economy` compares ways of spending.
+  few at Master Gardener; Plain, with no maze, wins far fewer than Mazer at Gardener (keepers and the shape of `SIEGE.toughness` both move this); Brambles, with no defenders, loses
+  about wave 8; Idle loses by wave 3. `--bots Keen --levels master` (slow) looks for a master-level win,
+  `--economy` compares ways of spending, and `--keepers` compares the four and none (they should come out close, and
+  well ahead of none). `--keeper fox` and `--skills left` fix who and which skills.
 - After a balance change: `npx tsx lab/runs.ts 400` must meet the design doc's Verification targets, and on a change that
   touches other sizes, `npx tsx lab/runs.ts 200 all 5` (and 7, 8) too. After a
   station, price, leaf, goal or home-garden change: `npx tsx lab/meta.ts` must pass too. A new map garden's star marks

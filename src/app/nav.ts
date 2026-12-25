@@ -18,7 +18,8 @@ export type Sheet =
   | { kind: 'transfer' }
   | { kind: 'home-tile'; at: number }
   | { kind: 'dew-help' }
-  | { kind: 'siege-guide'; tab?: 'how' | 'defenders' | 'pests' }
+  | { kind: 'siege-guide'; tab?: 'how' | 'defenders' | 'pests' | 'keepers' }
+  | { kind: 'siege-keeper' }
   | { kind: 'siege-shed' }
   | { kind: 'siege-waves' }
   | { kind: 'siege-menu' }

@@ -3,10 +3,11 @@
  * 100 × 100 box about its middle, with an ink outline and rounded shading. Nothing here is a picture
  * file. `sprite` keeps each frame it has drawn, so a crowded garden only copies pixels.
  */
+import type { KeeperId } from '../../content/keepers';
 import type { DefenderId, PestId } from '../../content/siege';
 
 export type Ctx = CanvasRenderingContext2D;
-export type CreatureId = PestId | Exclude<DefenderId, 'bramble'>;
+export type CreatureId = PestId | KeeperId | Exclude<DefenderId, 'bramble'>;
 
 export const INK = '#22301B';
 const TAU = Math.PI * 2;
@@ -462,9 +463,141 @@ const hive: Draw = (g, t, { level }) => {
   }
 };
 
+// ---- Great defenders, of three elements ------------------------------------------------------------
+const heron: Draw = (g, t, { level, act }) => {
+  const s = act ? Math.sin(act * Math.PI) * 15 : 0, b = wave(t) * 1.2;
+  both(g, () => limb(g, [-30, 6, -44, 9, -56, 6], 3, '#C79A3C', 2));
+  body(g, [part(svg('M-14 -10L-46 -9L-50 0L-46 9L-14 10Z'), '#6F8496')]);
+  body(g, [part(ell(-12, 0, 27, 18), '#A9BBC8', [-12, 0, 28])]);
+  both(g, () => {
+    body(g, [part(svg(`M8 -9C2 ${-26 - b} -22 ${-28 - b} -46 -15C-32 -7 -10 -2 6 -3Z`), '#7F97AA', [-14, -16, 28])], 4);
+    line(g, 'M0 -14C-12 -20-28 -20-40 -14M2 -9C-10 -13-22 -13-32 -10', '#3F5262', 2.2);
+  });
+  limb(g, [8, 0, 18, -9 - b, 27 + s * 0.6, 0], 8, '#E9EEF0', 2.8);
+  body(g, [part(svg(`M${34 + s} -4.5L${66 + s} 0L${34 + s} 4.5Z`), '#F0B23C'), part(ell(30 + s, 0, 9.5, 8), '#F3F5F2', [30 + s, 0, 10])], 4.4);
+  line(g, `M${30 + s} -5C${20 + s} -9 ${10 + s} -8 ${2 + s} -11M${30 + s} 5C${20 + s} 9 ${10 + s} 8 ${2 + s} 11`, level >= 2 ? GOLD : '#26323B', 3.4);
+  both(g, () => { dot(g, 33 + s, -4.4, 2.5, INK); });
+};
+const adder: Draw = (g, t, { level, act }) => {
+  const s = act ? Math.sin(act * Math.PI) * 18 : wave(t) * 1.6, c = '#C9A24A';
+  const coil = `M-34 22C-52 4-42 -30-10 -32C22 -34 34 -4 16 14C4 26-22 20-20 2C-18 -12 2 -14 6 -4`;
+  const p = svg(coil);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = INK; g.lineWidth = 21; g.stroke(p); g.strokeStyle = c; g.lineWidth = 15.5; g.stroke(p);
+  g.strokeStyle = level >= 2 ? '#7A3B16' : '#4A3418'; g.lineWidth = 6; g.setLineDash([1, 10]); g.stroke(p); g.setLineDash([]);
+  g.strokeStyle = level >= 2 ? '#7A3B16' : '#4A3418'; g.lineWidth = 2.6; g.stroke(p);
+  limb(g, [4, -4, 18, -2, 30 + s, 0], 14, c, 3);
+  line(g, `M${48 + s} 0L${58 + s} 0L${63 + s} -4M${58 + s} 0L${63 + s} 4`, '#D8413B', 2.4);
+  body(g, [part(svg(`M${24 + s} -8C${32 + s} -14 ${44 + s} -9 ${51 + s} 0C${44 + s} 9 ${32 + s} 14 ${24 + s} 8Z`), lit(c, 0.12), [36 + s, 0, 17])]);
+  line(g, `M${28 + s} -6L${38 + s} 0L${28 + s} 6`, '#4A3418', 3);
+  both(g, () => { dot(g, 41 + s, -6.6, 4, INK); dot(g, 41 + s, -6.6, 2.8, '#F2C230'); dot(g, 41.6 + s, -6.6, 1.2, INK); });
+};
+const kingfisher: Draw = (g, t, { level, act }) => {
+  const p = act ? Math.sin(act * Math.PI) * 13 : 0, k = 0.9 + 0.1 * wave(t * 2);
+  body(g, [part(svg('M-22 -6L-46 -8L-48 0L-46 8L-22 6Z'), '#1F6FB2')]);
+  body(g, [part(ell(-5, 0, 24, 17), '#EE8A3A', [-5, 0, 25])]);
+  for (const side of [1, -1]) {
+    g.save(); g.scale(1, side * k);
+    body(g, [part(svg('M12 -11C8 -27-12 -36-36 -32C-26 -18-10 -6 10 -4Z'), '#1C8FC9', [-8, -18, 27])], 4.4);
+    line(g, 'M-28 -29C-18 -20-6 -12 6 -8M-14 -30C-6 -22 2 -16 9 -11', '#8FE0F2', 2.6);
+    g.restore();
+  }
+  body(g, [part(svg(`M${28 + p} -4L${64 + p} 0L${28 + p} 4Z`), '#2A2F33'), part(ell(20 + p, 0, 15, 13.5), '#1C7FC0', [20 + p, 0, 16])], 4.6);
+  for (const [x, y] of [[12, -7], [17, 0], [12, 7], [22, -8], [22, 8]]) dot(g, x! + p, y!, 1.9, '#9FEAF6');
+  both(g, () => { body(g, [part(ell(27 + p, -8, 4.6, 3), '#F39A45')], 2); dot(g, 26 + p, -4.6, 2.6, INK); dot(g, 26.6 + p, -5.2, 0.9, '#FFF'); });
+  if (level >= 2) line(g, `M${8 + p} -11Q${3 + p} 0 ${8 + p} 11`, GOLD, 3.6);
+};
+const peacock: Draw = (g, t, { level, act }) => {
+  const open = act ? 1 + Math.sin(act * Math.PI) * 0.16 : 1 + wave(t) * 0.02, n = 11 + level * 2;
+  g.save(); g.translate(2, 0); g.scale(open, open);
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI + (i / (n - 1) - 0.5) * 2.7, x = Math.cos(a) * 45, y = Math.sin(a) * 45;
+    limb(g, [0, 0, x, y], 7, i % 2 ? '#2F8F62' : '#3BA672', 2.2);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI + (i / (n - 1) - 0.5) * 2.7, x = Math.cos(a) * 49, y = Math.sin(a) * 49;
+    dot(g, x, y, 8.6, INK); dot(g, x, y, 6.6, level >= 2 ? '#F2C230' : '#D9A73A'); dot(g, x * 0.98, y * 0.98, 4.4, '#1FA0C2'); dot(g, x * 0.96, y * 0.96, 2.2, '#1D2C73');
+  }
+  g.restore();
+  body(g, [part(ell(2, 0, 21, 14), '#2B62C4', [2, 0, 22])]);
+  limb(g, [14, 0, 26, 0], 10, '#2B62C4', 2.6);
+  const p = act ? Math.sin(act * Math.PI) * 4 : 0;
+  body(g, [part(svg(`M${36 + p} -4L${50 + p} 0L${36 + p} 4Z`), '#E7C26A'), part(ell(32 + p, 0, 9, 8), '#3B78DE', [32 + p, 0, 9])], 4.2);
+  for (const y of [-7, 0, 7]) { line(g, `M${30 + p} 0L${19 + p} ${y}`, '#1D2C73', 1.8); dot(g, 18 + p, y, 2.6, '#7FD6F0'); }
+  both(g, () => dot(g, 35 + p, -4, 2.3, INK));
+};
+
+// ---- Keepers ---------------------------------------------------------------------------------------
+/** A keeper's neckerchief, so they stand out from everything planted. */
+function kerchief(g: Ctx, x: number, half: number, c: string) {
+  body(g, [part(svg(`M${x + 5} ${-half}C${x + 9} ${-half * 0.4} ${x + 9} ${half * 0.4} ${x + 5} ${half}L${x - 5} ${half - 1}C${x - 2} ${half * 0.4} ${x - 2} ${-half * 0.4} ${x - 5} ${-half + 1}Z`), c), part(svg(`M${x - 3} -5L${x - 17} -9L${x - 12} 0L${x - 17} 9L${x - 3} 5Z`), dim(c, 0.12))], 4);
+  for (const y of [-half * 0.55, 0, half * 0.55]) dot(g, x + 3.4, y, 1.5, 'rgba(255,255,255,.85)');
+}
+const badger: Draw = (g, t, { act }) => {
+  const s = act ? Math.sin(act * Math.PI) * 12 : 0, w = wave(t) * 5;
+  for (const [x, y, k] of [[14, 20, 1], [14, -20, -1], [-28, 19, -1], [-28, -19, 1]] as const) {
+    const fore = x > 0, reach = fore ? s + w * k : w * k;
+    limb(g, [x - 6, y * 0.7, x + 8 + reach, y * 1.12], 11, '#33352F', 2.6);
+    if (fore) for (const d of [-3.4, 0, 3.4]) line(g, `M${x + 12 + reach} ${y * 1.12 + d}l6 0`, '#F6EFD8', 2.4);
+  }
+  body(g, [part(svg('M-38 -5L-54 0L-38 5Z'), '#C9C7BC')]);
+  body(g, [part(ell(-13, 0, 32, 24), '#8D918B', [-13, 0, 34])]);
+  line(g, 'M-34 -10C-20 -15-6 -15 6 -12M-37 0C-22 -3-8 -3 6 0M-34 10C-20 15-6 15 6 12', 'rgba(52,56,50,.5)', 3);
+  both(g, () => body(g, [part(ell(20, -14, 5.4, 5), '#F4F0E2')], 3.6));
+  body(g, [part(svg(`M14 -16C28 -18 42 -9 ${53 + s * 0.4} 0C42 9 28 18 14 16C10 8 10 -8 14 -16Z`), '#F7F2E2', [28, 0, 26])]);
+  both(g, () => { g.fillStyle = '#26282A'; g.fill(svg(`M14 -14C27 -15.5 40 -8 ${49 + s * 0.4} -1.8C38 -4.4 26 -5.4 12.4 -5Z`)); dot(g, 33, -7.4, 2.7, '#FFFDF0'); dot(g, 33.7, -7.4, 1.6, '#16181A'); });
+  dot(g, 52 + s * 0.4, 0, 4.6, INK);
+  kerchief(g, 10, 17, '#C8402F');
+};
+const fox: Draw = (g, t, { act }) => {
+  const s = act ? Math.sin(act * Math.PI) * 13 : 0, w = wave(t) * 7, k = wave(t, 0.2) * 8;
+  for (const [x, y, d] of [[16, 13, 1], [16, -13, -1], [-22, 12, -1], [-22, -12, 1]] as const) limb(g, [x - 6, y * 0.8, x + 7 + (x > 0 ? s : 0) + w * d, y * 1.2], 7, '#3A2A24', 2.4);
+  body(g, [part(svg(`M-24 -6C-34 ${-16 + k * 0.4} -50 ${-15 + k} -63 ${-2 + k}C-52 ${11 + k} -36 ${13 + k * 0.4} -24 6Z`), '#E0752F', [-42, k * 0.6, 24])]);
+  g.fillStyle = '#FFF6E2'; g.fill(svg(`M-51 ${-11.5 + k}C-56 ${-8 + k} -60 ${-5 + k} -62 ${-2 + k}C-58 ${4 + k} -54 ${7 + k} -50 ${8.6 + k}C-54 ${3 + k} -54 ${-5 + k} -51 ${-11.5 + k}Z`));
+  body(g, [part(ell(-5, 0, 26, 15), '#E67E37', [-5, 0, 27])]);
+  line(g, 'M-26 0C-12 -2 4 -2 14 0', 'rgba(140,56,14,.45)', 4);
+  both(g, () => body(g, [part(svg('M17 -9L11 -25L29 -16Z'), '#E67E37')], 4.2));
+  both(g, () => { g.fillStyle = '#33211B'; g.fill(svg('M15 -17L11.6 -24L20 -19.6Z')); });
+  body(g, [part(svg(`M12 -14C24 -17 36 -9 ${51 + s * 0.5} 0C36 9 24 17 12 14C8 7 8 -7 12 -14Z`), '#EC8840', [25, 0, 24])]);
+  both(g, () => { g.fillStyle = '#FFF6E2'; g.fill(svg(`M20 -13.6C32 -13 40 -7 ${48 + s * 0.5} -1.6C38 -2.6 28 -4.6 20 -13.6Z`)); dot(g, 30.5, -5.4, 2.9, INK); dot(g, 31.3, -6, 1, '#FFF'); });
+  dot(g, 51 + s * 0.5, 0, 3.9, INK);
+  kerchief(g, 9, 14, '#2F7F5E');
+};
+const robin: Draw = (g, t, { act }) => {
+  const p = act ? Math.sin(act * Math.PI) * 9 : wave(t) * 1.4, k = 0.92 + 0.08 * wave(t * 2);
+  body(g, [part(svg('M-22 -7L-48 -10L-47 0L-48 10L-22 7Z'), '#7C6447')]);
+  body(g, [part(ell(-3, 0, 28, 24), '#F1E7D2', [-3, 0, 30])]);
+  body(g, [part(ell(12, 0, 19, 21), '#E4552B', [14, 0, 23])], 4);
+  for (const side of [1, -1]) {
+    g.save(); g.scale(1, side * k);
+    body(g, [part(svg('M10 -15C-2 -31-22 -31-41 -16C-28 -8-8 -2 6 -5Z'), '#93775A', [-12, -17, 28])], 4.4);
+    line(g, 'M0 -18C-12 -23-26 -22-35 -15M2 -12C-10 -16-20 -15-29 -11', '#5C4732', 2.2);
+    g.restore();
+  }
+  body(g, [part(svg(`M${36 + p} -4L${50 + p} 0L${36 + p} 4Z`), '#4A3B2C'), part(ell(25 + p, 0, 15, 14), '#E4552B', [25 + p, 0, 16])], 4.8);
+  g.fillStyle = '#8B6E50'; g.fill(svg(`M${11 + p} -8C${15 + p} -13 ${22 + p} -14 ${28 + p} -8C${30 + p} -3 ${30 + p} 3 ${28 + p} 8C${22 + p} 14 ${15 + p} 13 ${11 + p} 8C${8 + p} 3 ${8 + p} -3 ${11 + p} -8Z`));
+  both(g, () => { dot(g, 31 + p, -6.6, 3.4, INK); dot(g, 31.8 + p, -7.4, 1.2, '#FFF'); });
+  kerchief(g, 5, 13, '#2E6FB4');
+};
+const tortoise: Draw = (g, t, { act }) => {
+  const s = act ? Math.sin(act * Math.PI) * 8 : 0, w = wave(t) * 4;
+  for (const [x, y, k] of [[20, 25, 1], [20, -25, -1], [-26, 24, -1], [-26, -24, 1]] as const) limb(g, [x * 0.7, y * 0.7, x + 5 + w * k, y * 1.12], 13, '#9AA65C', 2.8);
+  body(g, [part(svg('M-36 -4L-52 0L-36 4Z'), '#9AA65C')]);
+  limb(g, [24, 0, 40 + s, 0], 14, '#A9B56A', 2.8);
+  body(g, [part(ell(46 + s, 0, 12, 11), '#B4C076', [46 + s, 0, 13])]);
+  both(g, () => { dot(g, 50 + s, -5.4, 3, INK); dot(g, 50.8 + s, -6, 1, '#FFF'); line(g, `M${44 + s} -9.4C${47 + s} -11.4 ${51 + s} -11 ${54 + s} -8.6`, '#F3F1E0', 3); });
+  body(g, [part(ell(-4, 0, 37, 31), '#7E6A3C', [-6, 0, 40])]);
+  line(g, 'M-4 -14L10 -7L10 7L-4 14L-18 7L-18 -7ZM-4 -14L-4 -30M10 -7L29 -15M10 7L29 15M-4 14L-4 30M-18 7L-37 15M-18 -7L-37 -15', '#4B3D1F', 3.4);
+  for (const [x, y, r] of [[-20, -18, 10], [-28, -8, 7], [-10, -23, 7], [12, 19, 9], [3, 24, 7], [20, 10, 6]]) dot(g, x!, y!, r!, '#6FA046');
+  for (const [x, y, r] of [[-21, -20, 6], [11, 17, 5.4], [-28, -9, 3.6], [4, 23, 3.6]]) dot(g, x!, y!, r!, '#9CCB62');
+  for (const [x, y] of [[-14, -20], [16, 15]]) { for (let i = 0; i < 5; i++) dot(g, x! + Math.cos((i * TAU) / 5) * 3.4, y! + Math.sin((i * TAU) / 5) * 3.4, 2.6, '#FFF7F0'); dot(g, x!, y!, 2, '#F2B93A'); }
+  kerchief(g, 32, 9, '#D9A021');
+};
+
 const DRAW: Record<CreatureId, Draw> = {
   slug, snail, beetle, moth, aphids, aphid, grasshopper, mole, caterpillar, shieldbug, wasp, greatSnail, stagBeetle, waspQueen,
   hive, frog, hedgehog, thrush, marigold, toad, dragonfly, salamander, mantis, owl, bumblebee, bullfrog, porcupine, kestrel, sunflower,
+  heron, adder, kingfisher, peacock, badger, fox, robin, tortoise,
 };
 
 /** Creatures that stay upright, or look the same whichever way they face. */

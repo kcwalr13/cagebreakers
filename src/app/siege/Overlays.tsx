@@ -6,7 +6,9 @@ import { useEffect, useState } from 'preact/hooks';
 import {
   DEFENDERS, type DefenderId, ELEMENTS, ELEMENT_IDS, GIFTS, type GiftId, PESTS, type PestId, SEASON_WAVES, SIEGE, SKILL_IDS, SKILLS, skillById,
 } from '../../content/siege';
+import { KEEPERS } from '../../content/keepers';
 import { mapById } from '../../content/siege-maps';
+import { levelOf } from '../../core/siege/keeper';
 import { type SiegeState, siegeScore } from '../../core/siege/run';
 import { coachOff, coachSeen, dismissTip } from '../coach';
 import { Icon } from '../Icon';
@@ -18,12 +20,12 @@ import { banner, brush, pickGift, playOn, playing, siegeBook, siegeMedals, start
 export const GIFT_ICON: Record<GiftId, IconName> = {
   windfall: 'gWindfall', honeyflow: 'gHoneyflow', thrift: 'gThrift', gleaning: 'gGleaning', seedbank: 'gSeedbank', barbs: 'gBarbs', tangle: 'gTangle', hawthorn: 'gHawthorn', spring: 'gSpring',
   whetstone: 'gWhetstone', tailwind: 'gTailwind', heatwave: 'gHeatwave', companions: 'gCompanions', oldhands: 'gOldhands', wildflowers: 'gWildflowers', pruning: 'gPruning', mulch: 'gMulch',
-  purestrain: 'gPurestrain', vigour: 'gVigour', firstlight: 'gFirstlight', scarecrow: 'gScarecrow', duck: 'gDuck', nightshade: 'gNightshade', oak: 'gOak',
+  purestrain: 'gPurestrain', vigour: 'gVigour', firstlight: 'gFirstlight', scarecrow: 'gScarecrow', duck: 'gDuck', nightshade: 'gNightshade', oak: 'gOak', tea: 'gTea', tales: 'gTales', boots: 'gBoots',
 };
 
 /** Pick your first element: a new season's first choice. */
 export function FirstElement({ s }: { s: SiegeState }) {
-  if (s.elements.length || s.wave > 1 || s.phase !== 'build' || playing.value) return null;
+  if (s.elements.length || !s.keeper || s.wave > 1 || s.phase !== 'build' || playing.value) return null;
   return (
     <div class="gs-choice" role="dialog" aria-label="Pick your first element">
       <h2>Pick your first element</h2>
@@ -80,7 +82,7 @@ export function FirstSteps({ s }: { s: SiegeState }) {
   const first = DEFENDERS[ELEMENTS[s.elements[0]!].defender];
   const step = hedge < 5 && !grown ? { n: 1, text: 'Drag across the lawn, right over the path, to plant a hedge. See how the path bends round it.', hand: true }
     : !grown ? brush.value === first.id ? { n: 2, text: 'Now tap a bramble beside the path.' } : { n: 2, text: `A hedge only scratches. Tap ${first.name} below, then a bramble beside the path.` }
-      : { n: 3, text: 'Grow another if you can, then send for the first wave.' };
+      : { n: 3, text: s.keeper ? `Tap ${KEEPERS[s.keeper.kind].name}, then a tile, to say where ${KEEPERS[s.keeper.kind].they} stands. Then send for the first wave.` : 'Grow another if you can, then send for the first wave.' };
   return (
     <div class="gs-steps" role="status">
       <span class="gs-steps-n">{step.n}/3</span><span>{step.text}</span>
@@ -134,6 +136,7 @@ export function SeasonEnd({ s }: { s: SiegeState }) {
       </div>
       {won && !s.day ? <p class="gs-medal-won"><Icon name="medal" class="ico" /> {skill.name} medal for {theGarden(map.name)}{clean ? ', with not a seedling lost' : ''}. {siegeMedals.value.have} of {siegeMedals.value.of} medals.</p> : null}
       <SeasonLine s={s} />
+      {s.keeper ? <p class={`gs-end-keeper k-${s.keeper.kind}`}><span class="gs-keeper-art"><Portrait id={s.keeper.kind} size={52} /></span><span><b>{KEEPERS[s.keeper.kind].name}</b> reached level {levelOf(s.keeper.learned)} and stopped {s.keeper.stopped ?? 0} {s.keeper.stopped === 1 ? 'pest' : 'pests'}.</span></p> : null}
       <div class="gs-end-two">
         <section><h3>Best defenders</h3>{top.length ? <ol>{top.map((p) => <li key={p.id}><Portrait id={p.kind as DefenderId} size={34} level={p.level} /><span>{DEFENDERS[p.kind].name}</span><b>{p.stopped ?? 0}</b></li>)}</ol> : <p class="muted-sm">Nothing grew past a bramble.</p>}
           {hedges ? <p class="muted-sm">Brambles stopped {hedges} more. {stopped} stopped in all.</p> : null}</section>

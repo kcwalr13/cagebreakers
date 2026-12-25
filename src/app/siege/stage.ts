@@ -4,6 +4,8 @@
  * the simulation where everything is, and never decides anything.
  */
 import { DEFENDERS, PESTS, POWERS, type PestId, type PowerId } from '../../content/siege';
+import { KEEPERS, type KeeperId, type Traits } from '../../content/keepers';
+import { type KeeperNow, choiceOf, levelOf, traitsOf } from '../../core/siege/keeper';
 import { type Field, type Pt, airRoute, groundRoute, headingAt, hopOf, pointAt } from '../../core/siege/field';
 import type { Placed, SiegeState } from '../../core/siege/run';
 import { type Mob, type SiegeEvent, type WaveSim, isUnder, mobLeap, routeFor } from '../../core/siege/sim';
@@ -21,6 +23,9 @@ const PEST_COLOUR: Record<PestId, string> = {
   slug: '#C79A5B', snail: '#B4623A', beetle: '#3F78A8', moth: '#C9A9C4', aphids: '#A5D048', aphid: '#A5D048', grasshopper: '#8CBB45', mole: '#6B5E63', caterpillar: '#F2C545',
   shieldbug: '#3E9C62', wasp: '#F2B92E', greatSnail: '#7A4B78', stagBeetle: '#6A3426', waspQueen: '#F09A2A',
 };
+
+/** Each keeper's size, over a tile. */
+const KEEPER_SIZE: Record<KeeperId, number> = { badger: 1.3, fox: 1.3, robin: 1.08, tortoise: 1.28 };
 
 export interface View { scale: number; ox: number; oy: number }
 
@@ -58,6 +63,8 @@ export class Stage {
   private heading = new Map<number, number>();
   private popped = new Map<number, number>();
   private shakeUntil = 0;
+  /** Where the keeper is drawn, gliding to where they are, and which way they face. */
+  private hero: { x: number; y: number; a: number } | null = null;
   private ids = new WeakMap<object, number>();
   private nextId = 1;
   geo: Geo;
@@ -91,7 +98,7 @@ export class Stage {
     return false;
   }
 
-  clear() { this.fx = []; this.struck.clear(); this.heading.clear(); }
+  clear() { this.fx = []; this.struck.clear(); this.heading.clear(); this.hero = null; }
 
   // ---- Things happening ----------------------------------------------------------------------------
   private add(f: Fx) { if (this.fx.length < 260) this.fx.push(f); }
@@ -137,6 +144,10 @@ export class Stage {
           case 'salamander': this.add({ k: 'ring', at: from, r: t.stats.range, c: '#FF9A5A', t0: now, ms: 340 * quick + 60, w: 6 }); break;
           case 'dragonfly': for (const p of e.to) this.add({ k: 'zap', from, to: p, c: '#7FE0F4', t0: now, ms }); break;
           case 'bumblebee': this.add({ k: 'dart', from, to, c: '#F6C231', t0: now, ms }); this.add({ k: 'ring', at: to, r: t.stats.splash, c: '#F6C231', t0: now + 60, ms: 220, w: 4 }); break;
+          case 'heron': for (const p of e.to) { this.add({ k: 'zap', from, to: p, c: '#CFE3EE', t0: now, ms: 130 * quick + 30 }); this.add({ k: 'slash', from, to: p, c: '#FFFFFF', t0: now + 60 * quick, ms: 170 }); } break;
+          case 'adder': this.add({ k: 'tongue', from, to, c: '#8CC63F', t0: now, ms: ms + 40 }); this.add({ k: 'ring', at: to, r: Math.max(0.6, t.stats.splash), c: '#8CC63F', t0: now + 60, ms: 260, w: 4 }); break;
+          case 'kingfisher': e.to.forEach((p, i) => this.add({ k: 'zap', from: i ? e.to[i - 1]! : from, to: p, c: '#35C2F0', t0: now + i * 45 * quick, ms: 190 * quick + 40 })); break;
+          case 'peacock': this.add({ k: 'ring', at: from, r: t.stats.range, c: '#3FD0C2', t0: now, ms: 460 * quick + 60, w: 8 }); this.add({ k: 'ring', at: from, r: t.stats.range * 0.7, c: '#F2C230', t0: now + 80, ms: 420 * quick + 60, w: 5 }); break;
           default: break;
         }
       } else if (e.t === 'stopped') {
@@ -148,8 +159,25 @@ export class Stage {
         this.word({ x: e.at.x, y: e.at.y - 0.6 }, `−${e.n}`, '#F0705A', now, 19);
         this.burst({ x: e.at.x, y: e.at.y - 0.3 }, [this.look.hedge[2], this.look.hedge[3], this.look.soil], 12, now, 1.4, 1.2);
         this.shake(now, e.n > 3 ? 320 : 180);
-      } else if (e.t === 'duck') { this.word(e.at, 'Quack!', '#FFFFFF', now, 15); this.burst(e.at, ['#FFFFFF', '#F6E08A'], 10, now, 1.2); }
-      else if (e.t === 'sting') { const t = w.towers.find((x) => x.id === e.tower); if (t) { this.add({ k: 'zap', from: e.from, to: t.at, c: '#F2B92E', t0: now, ms: 160 }); this.add({ k: 'zz', at: t.at, t0: now, ms: 700 }); } }
+      } else if (e.t === 'swing') {
+        const h = w.hero!, to = e.to[0]!, ms = 160 * quick + 40;
+        this.struck.set(0, { at: now, ms: Math.max(110, Math.min(300, h.t.every * 500) * quick) });
+        if (h.kind === 'robin') for (const p of e.to) this.add({ k: 'dart', from: e.from, to: p, c: '#E4552B', t0: now, ms });
+        else if (h.kind === 'tortoise') { this.add({ k: 'zap', from: e.from, to, c: '#A6D96A', t0: now, ms }); this.add({ k: 'ring', at: to, r: h.t.splash, c: '#8CC63F', t0: now + 40, ms: 340 * quick + 40, w: 6 }); }
+        else for (const p of e.to) this.add({ k: 'slash', from: e.from, to: p, c: h.kind === 'fox' ? '#FFD9A8' : '#FFFFFF', t0: now, ms: 200 * quick + 30 });
+      } else if (e.t === 'keeper') {
+        const h = w.hero!, big = (r: number, c: string, n: number) => { for (let i = 0; i < n; i++) this.add({ k: 'ring', at: e.at, r, c, t0: now + i * 110, ms: 560, w: 9 - i * 2 }); };
+        this.word({ x: e.at.x, y: e.at.y - 0.5 }, KEEPERS[h.kind].call.name + '!', '#FFF1B8', now, 16);
+        if (h.kind === 'badger') { big(h.t.callRange, '#F3E2B8', 3); this.shake(now, 320); this.burst(e.at, [this.look.soil, this.look.trail, '#FFF6D8'], 16, now, 2, 1.3); }
+        else if (h.kind === 'fox') { for (const p of e.to) { this.add({ k: 'slash', from: e.at, to: p, c: '#FFB066', t0: now, ms: 320 }); this.add({ k: 'ring', at: p, r: 1.1, c: '#FFB066', t0: now, ms: 420, w: 8 }); this.burst(p, ['#FFB066', '#FFF1D8'], 14, now, 1.8, 1.2); } this.shake(now, 180); }
+        else if (h.kind === 'robin') big(Math.max(this.field.size.x, this.field.size.y), '#FFE28A', 4);
+        else { big(h.t.callRange, '#8CC63F', 2); for (const p of e.to) this.add({ k: 'ring', at: p, r: 0.6, c: '#5E8F2E', t0: now, ms: 700, w: 7 }); }
+      } else if (e.t === 'level') { this.word({ x: e.at.x, y: e.at.y - 0.7 }, `Level ${e.level}!`, '#FFE28A', now, 19); this.add({ k: 'ring', at: e.at, r: 1.5, c: '#FFE28A', t0: now, ms: 620, w: 8 }); this.burst(e.at, ['#FFE28A', '#FFFFFF', '#F6CE58'], 18, now, 1.9, 1.2); }
+      else if (e.t === 'tired') { this.word({ x: e.at.x, y: e.at.y - 0.6 }, 'Needs a rest', '#F0A08A', now, 14); this.burst(e.at, ['#FFFFFF', '#D9D2BE'], 10, now, 1.1); this.hero = null; }
+      else if (e.t === 'back') { this.add({ k: 'ring', at: e.at, r: 0.9, c: '#CDEBA0', t0: now, ms: 420, w: 5 }); this.word({ x: e.at.x, y: e.at.y - 0.6 }, 'Back!', '#CDEBA0', now, 14); }
+      else if (e.t === 'found') this.word(e.at, `+${e.coins}`, '#F6CE58', now + 120, 13, true);
+      else if (e.t === 'duck') { this.word(e.at, 'Quack!', '#FFFFFF', now, 15); this.burst(e.at, ['#FFFFFF', '#F6E08A'], 10, now, 1.2); }
+      else if (e.t === 'sting') { const t = e.tower ? w.towers.find((x) => x.id === e.tower) : null; if (!e.tower && w.hero) this.add({ k: 'zap', from: e.from, to: w.hero.at, c: '#F2B92E', t0: now, ms: 160 }); if (t) { this.add({ k: 'zap', from: e.from, to: t.at, c: '#F2B92E', t0: now, ms: 160 }); this.add({ k: 'zz', at: t.at, t0: now, ms: 700 }); } }
       else if (e.t === 'cast') {
         const r = POWERS[e.power].radius;
         if (e.power === 'rain') { this.add({ k: 'ring', at: e.at, r, c: '#8FCBE4', t0: now, ms: 520, w: 6 }); for (let i = 0; i < 26; i++) { const a = hash(i, 1) * TAU, q = Math.sqrt(hash(i, 2)) * r; this.add({ k: 'drop', at: { x: e.at.x + Math.cos(a) * q, y: e.at.y + Math.sin(a) * q }, t0: now + hash(i, 3) * 700, ms: 260, r: 2 }); } }
@@ -170,7 +198,7 @@ export class Stage {
   }
 
   /** One frame. `ahead` is how far time has run past the wave's last tick (0 to 1), so pests glide between ticks. */
-  draw(o: { s: SiegeState; walks: readonly number[][]; view: View; moving: boolean; wave: WaveSim | null; prev: ReadonlyMap<number, number>; ahead: number; seedlings: number; now: number; clock: number; at: Pointing; flights: boolean; moles: boolean; hops: boolean }) {
+  draw(o: { s: SiegeState; walks: readonly number[][]; view: View; moving: boolean; wave: WaveSim | null; prev: ReadonlyMap<number, number>; ahead: number; seedlings: number; now: number; clock: number; at: Pointing; keeper: { leading: boolean; to: number | null; sent: { at: Pt; t: number } | null }; flights: boolean; moles: boolean; hops: boolean }) {
     const { g, look, field: f, dpr } = this, { s, view: v, wave: w, now } = o;
     const fit = this.fit(), zoomed = Math.abs(v.scale - fit.scale) > 1e-4;
     const key = `${this.tag(s.placed)}:${look.id}:${f.map.id}:${this.w}x${this.h}`;
@@ -200,9 +228,11 @@ export class Stage {
     const held = o.at.held === null ? null : s.placed.find((p) => p.id === o.at.held) ?? null;
     if (held) this.drawReach(s, held, breeze);
     if (o.at.ghost) this.drawGhost(s, o.at.ghost, px);
+    if (s.keeper) this.drawLead(s, s.keeper, w, o.keeper, breeze);
 
     this.drawDefenders(s, w, px, now, breeze, held);
     if (w) this.drawPests(w, o, px, breeze);
+    if (s.keeper) this.drawKeeper(s, s.keeper, w, o.keeper, px, now, breeze);
     this.drawFx(now);
     if (o.at.aiming) this.drawAim(o.at.aiming, breeze);
     if (o.at.refused && now - o.at.refused.at < 500) {
@@ -303,6 +333,63 @@ export class Stage {
     g.strokeStyle = '#E08A2A'; g.lineWidth = 2.6; g.stroke();
   }
 
+  /** Under the keeper: how far their song or lead carries, and, in hand, how far they reach and roam. */
+  private drawLead(s: SiegeState, k: KeeperNow, w: WaveSim | null, o: { leading: boolean; to: number | null; sent: { at: Pt; t: number } | null }, breeze: number) {
+    const h = w?.hero, t: Traits = h?.t ?? traitsOf(k.kind, levelOf(k.learned), k.skills, s.gifts), at = h ? h.at : this.field.mids[o.to ?? k.post]!;
+    if (h && h.back > w!.tick) return;
+    if (t.auraRange && (o.leading || h)) this.disc(at, t.auraRange, o.leading ? 'rgba(246,200,70,.2)' : 'rgba(246,200,70,.1)', 'rgba(217,147,42,.75)', -breeze);
+    if (!o.leading) return;
+    this.disc(at, t.roams ? t.roams + t.range * 0.6 : t.range, 'rgba(255,255,240,.16)', this.look.night ? '#E3EAD3' : '#3F6B3A', breeze);
+    const { g } = this;
+    g.strokeStyle = '#FFFFFF'; g.lineWidth = 5; g.beginPath(); g.arc(X(at.x), Y(at.y), CELL * 0.62, 0, TAU); g.stroke(); g.strokeStyle = '#E08A2A'; g.lineWidth = 2.6; g.stroke();
+  }
+
+  private flag(at: Pt, breeze: number) {
+    const { g, look } = this, x = X(at.x), y = Y(at.y), k = Math.sin(breeze * 0.008) * 2;
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x, y + 2, 9, 5, 0, 0, TAU); g.fill();
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = look.ink; g.lineWidth = 4; g.beginPath(); g.moveTo(x, y + 2); g.lineTo(x, y - 20); g.stroke();
+    g.beginPath(); g.moveTo(x + 1, y - 20); g.quadraticCurveTo(x + 9, y - 22 + k, x + 16, y - 16 + k); g.quadraticCurveTo(x + 8, y - 13, x + 1, y - 10); g.closePath(); g.lineWidth = 3.4; g.stroke(); g.fillStyle = '#E2563C'; g.fill();
+  }
+
+  private drawKeeper(s: SiegeState, k: KeeperNow, w: WaveSim | null, o: { leading: boolean; to: number | null; sent: { at: Pt; t: number } | null }, px: number, now: number, breeze: number) {
+    const { g, look, field: f } = this, h = w?.hero ?? null, level = h?.level ?? levelOf(k.learned);
+    if (h && h.back > w!.tick) {
+      // Down their burrow for a rest: a mound, and a ring filling as they come round.
+      const x = X(h.post.x), y = Y(h.post.y), left = Math.min(1, (h.back - w!.tick) / 280);
+      for (const [c, r] of [[look.ink, 15], [look.soil, 13], [look.soilDark, 8]] as const) { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, r * 0.78, 0, 0, TAU); g.fill(); }
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 20, 0, TAU); g.stroke(); g.strokeStyle = '#CDEBA0'; g.beginPath(); g.arc(x, y, 20, -Math.PI / 2, -Math.PI / 2 + (1 - left) * TAU); g.stroke();
+      this.zz(x, y, (breeze * 0.001) % 1);
+      return;
+    }
+    const at = h ? h.at : o.to !== null && o.sent ? o.sent.at : f.mids[k.post]!, tx = X(at.x), ty = Y(at.y);
+    if (h && Math.hypot(h.at.x - h.post.x, h.at.y - h.post.y) > (h.t.roams ? h.t.roams + 0.4 : 0.35)) this.flag(h.post, breeze);
+    const want = h ? h.face : -Math.PI / 2, was = this.hero;
+    let a = want;
+    if (was) { let d = want - was.a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; a = was.a + d * (this.calm ? 1 : 0.28); }
+    // Glides between ticks, and across the garden when they pounce.
+    const glide = this.calm || !was || !h ? 1 : 0.42, x = was ? was.x + (tx - was.x) * glide : tx, y = was ? was.y + (ty - was.y) * glide : ty;
+    this.hero = { x, y, a };
+    const hit = this.struck.get(0), act = h && hit && now - hit.at < hit.ms ? Math.max(0.01, (now - hit.at) / hit.ms) : 0;
+    const going = was ? Math.hypot(tx - x, ty - y) > 0.4 : false, size = CELL * KEEPER_SIZE[k.kind] * (SPRITE_BOX / 100), stride = going ? (now * 0.0022) % 1 : breeze ? (breeze * 0.00045) % 1 : 0;
+    const lift = KEEPERS[k.kind].wings ? (going ? 9 : 3) : 0;
+    // A pool of light, so they're never lost in a crowd.
+    const pool = g.createRadialGradient(x, y, 4, x, y, CELL * 0.86); pool.addColorStop(0, 'rgba(255,240,180,.75)'); pool.addColorStop(0.6, 'rgba(255,240,180,.3)'); pool.addColorStop(1, 'rgba(255,240,180,0)');
+    g.fillStyle = pool; g.beginPath(); g.arc(x, y, CELL * 0.86, 0, TAU); g.fill();
+    g.fillStyle = look.shade; g.beginPath(); g.ellipse(x + 2, y + 5 + lift * 0.7, CELL * 0.5, CELL * 0.36, 0, 0, TAU); g.fill();
+    if (h && h.chorus > w!.tick) { g.strokeStyle = '#FFE28A'; g.lineWidth = 3; g.globalAlpha = 0.5 + Math.sin(breeze * 0.012) * 0.3; g.beginPath(); g.arc(x, y - lift, CELL * 0.72, 0, TAU); g.stroke(); g.globalAlpha = 1; }
+    g.save(); g.translate(x, y - lift); g.rotate(a); g.drawImage(sprite(k.kind, size * px, stride, 0, act), -size / 2, -size / 2, size, size); g.restore();
+    if (h && h.spirit < h.t.spirit * 0.995) this.bar(x, y - lift - CELL * 0.62 - 6, 34, Math.max(0, h.spirit) / h.t.spirit);
+    // Their level, on a badge; a star over them when there's a skill to choose.
+    const bx = x + CELL * 0.4, by = y + CELL * 0.4;
+    g.fillStyle = look.ink; g.beginPath(); g.arc(bx, by, 8.6, 0, TAU); g.fill(); g.fillStyle = '#F6CE58'; g.beginPath(); g.arc(bx, by, 6.8, 0, TAU); g.fill();
+    g.font = '800 10.5px Fraunces, Georgia, serif'; g.textAlign = 'center'; g.fillStyle = '#2A2010'; g.fillText(String(level), bx, by + 3.7);
+    if (!w && choiceOf(k)) {
+      const sy = y - CELL * 0.78 + (breeze ? Math.sin(breeze * 0.005) * 2.4 : 0);
+      g.beginPath(); for (let i = 0; i < 10; i++) { const q = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 4.2 : 9; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(q) * r, sy + Math.sin(q) * r); } g.closePath();
+      g.strokeStyle = look.ink; g.lineWidth = 4; g.lineJoin = 'round'; g.stroke(); g.fillStyle = '#FFE28A'; g.fill();
+    }
+  }
+
   private drawGhost(s: SiegeState, gh: NonNullable<Pointing['ghost']>, px: number) {
     const { g } = this, at = this.field.mids[gh.cell]!, x = X(at.x), y = Y(at.y);
     const p = { id: -1, kind: gh.kind, level: 0, cell: gh.cell };
@@ -318,9 +405,9 @@ export class Stage {
       const pop = this.popped.get(p.id), since = pop === undefined ? 1e9 : now - pop;
       if (since > 400 && pop !== undefined) this.popped.delete(p.id);
       if (p.kind === 'bramble') continue;
-      const m = f.mids[p.cell]!, x = X(m.x), y = Y(m.y), two = DEFENDERS[p.kind].tier === 2;
+      const m = f.mids[p.cell]!, x = X(m.x), y = Y(m.y), tier = DEFENDERS[p.kind].tier;
       const hit = this.struck.get(p.id), act = hit && now - hit.at < hit.ms ? Math.max(0.01, (now - hit.at) / hit.ms) : 0;
-      let k = (two ? 1.02 : 0.88) + p.level * 0.045;
+      let k = (tier === 3 ? 1.22 : tier === 2 ? 1.02 : 0.88) + p.level * 0.045;
       if (since < 320) { const t = since / 320; k *= 1 + Math.sin(t * Math.PI) * 0.3 * (1 - t * 0.4); }
       const size = CELL * k * (SPRITE_BOX / 100), idle = breeze ? (breeze * 0.00055 + hash(p.id, 1)) % 1 : 0;
       g.save(); g.translate(x, y - (since < 320 ? Math.sin((since / 320) * Math.PI) * 5 : 0));
@@ -388,11 +475,14 @@ export class Stage {
       g.fillStyle = look.shade; g.beginPath(); g.ellipse(p.x + (flies ? 5 : 1.5), p.y + (flies ? 11 : 3), half * (flies ? 0.62 : 0.86), half * (flies ? 0.4 : 0.6), flies ? 0 : turned, 0, TAU); g.fill();
       if (m.giant) { g.strokeStyle = '#FFE28A'; g.lineWidth = 3; g.globalAlpha = 0.6 + Math.sin(breeze * 0.005) * 0.25; g.beginPath(); g.arc(p.x, p.y - lift, half * 1.25, 0, TAU); g.stroke(); g.globalAlpha = 1; }
       if (m.slowUntil > w.tick) { g.fillStyle = 'rgba(96,170,215,.45)'; g.beginPath(); g.arc(p.x, p.y - lift, half * 1.12, 0, TAU); g.fill(); }
+      if (m.venomUntil > w.tick) { g.fillStyle = 'rgba(120,190,60,.45)'; g.beginPath(); g.arc(p.x, p.y - lift, half * 1.12, 0, TAU); g.fill(); }
+      if (m.markUntil > w.tick) { g.strokeStyle = '#F07A3A'; g.lineWidth = 2.4; g.setLineDash([4, 4]); g.lineDashOffset = breeze * 0.03; g.beginPath(); g.arc(p.x, p.y - lift, half * 1.22, 0, TAU); g.stroke(); g.setLineDash([]); }
       const stride = flies ? (w.tick * 0.11 + o.ahead * 0.11 + m.id * 0.3) % 1 : (p.d * (m.kind === 'aphid' ? 2.2 : 1.3) + m.id * 0.37) % 1;
       g.save(); g.translate(p.x, p.y - lift); g.rotate(turned);
       g.drawImage(sprite(m.kind, size * px, stride, 0, up > 0 ? 0.5 : 0, raging), -size / 2, -size / 2, size, size);
       if (w.tick - m.hurt <= 2 && !this.calm) { g.globalAlpha = 0.55; g.globalCompositeOperation = 'lighter'; g.drawImage(sprite(m.kind, size * px, stride, 0, up > 0 ? 0.5 : 0, raging), -size / 2, -size / 2, size, size); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
       g.restore();
+      if (m.stunned > w.tick) for (let i = 0; i < 3; i++) { const q = breeze * 0.006 + (i * TAU) / 3, sx = p.x + Math.cos(q) * half * 0.8, sy = p.y - lift - half * 0.9 + Math.sin(q) * 4; g.fillStyle = look.ink; g.beginPath(); g.arc(sx, sy, 3.6, 0, TAU); g.fill(); g.fillStyle = '#FFE28A'; g.beginPath(); g.arc(sx, sy, 2.4, 0, TAU); g.fill(); }
       if (m.hp < m.max && !pest.boss) this.bar(p.x, p.y - lift - half - 7, Math.max(16, half * 1.8), m.hp / m.max);
     }
     // A boss's strength runs along the top hedge.
@@ -447,7 +537,7 @@ export class Stage {
           g.fillStyle = look.ink; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill(); g.fillStyle = e.c; g.beginPath(); g.arc(x, y, 3.6, 0, TAU); g.fill();
         } else if (e.k === 'dart') {
           const k = Math.min(1, t * 1.25), x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k;
-// A feather, with a little wake behind it.
+          // A feather, with a little wake behind it.
           g.save(); g.translate(x, y); g.rotate(a);
           g.globalAlpha = 0.5; g.strokeStyle = '#FFFFFF'; g.lineWidth = 1.6; g.beginPath(); for (const q of [-3, 3]) { g.moveTo(-11, q); g.lineTo(-11 - 15 * Math.min(1, k * 2), q); } g.stroke(); g.globalAlpha = 1;
           const vane = () => { g.beginPath(); g.moveTo(10, 0); g.quadraticCurveTo(2, -5, -8, -3.6); g.lineTo(-5.5, 0); g.lineTo(-8, 3.6); g.quadraticCurveTo(2, 5, 10, 0); g.closePath(); };

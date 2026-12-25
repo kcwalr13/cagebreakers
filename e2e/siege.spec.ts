@@ -38,6 +38,11 @@ async function dragRow(p: PWPage, row: number, a: number, b: number, cols = COLS
   for (let i = 1; i <= 12; i++) await p.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
   await p.mouse.up();
 }
+/** The keeper comes first in a new season, then the free element. */
+async function keeper(p: PWPage, name: string) {
+  await expect(p.getByRole('dialog', { name: 'Choose your keeper' })).toBeVisible();
+  await p.getByRole('button', { name: new RegExp(`^${name} the`) }).click();
+}
 const kinds = (p: PWPage) => G(p, '(g) => g.state().placed.map((x) => x.kind)') as Promise<string[]>;
 const info = (p: PWPage) => p.locator('.gs-info');
 const close = (p: PWPage) => p.getByRole('button', { name: 'Close', exact: true }).click();
@@ -62,10 +67,15 @@ test('Garden Siege: choose a garden and a level, plant, grow, spend, and play a 
   await p.getByRole('button', { name: /^Start/ }).click();
   await expect(p.locator('.siege-board')).toBeVisible();
   await expect(p.locator('.gs-hud')).toContainText('Wave 1 of 20');
-  // The first element is free, and comes before anything else.
+  // The keeper comes first, then an element, which is free.
+  await expect(p.locator('.gs-keeper')).toHaveCount(4);
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-03-keeper.png'));
+  await keeper(p, 'Bramwell');
+  expect(await G(p, '(g) => g.state().keeper.kind')).toBe('badger');
   await expect(p.getByRole('dialog', { name: 'Pick your first element' })).toBeVisible();
   await noSmallButtons(p);
-  await shot(p, t.outputPath('siege-03-element.png'));
+  await shot(p, t.outputPath('siege-03b-element.png'));
   await p.getByRole('button', { name: /^Water/ }).click();
   expect(await G(p, '(g) => g.state().elements')).toEqual(['water']);
 
@@ -152,6 +162,7 @@ test('Garden Siege: hexagons, rock and rabbit holes, looking closer, and leaving
   await fresh(p);
   await G(p, '(g) => g.start("HXGNS4", "honeycomb")');
   await go(p, 'siege');
+  await keeper(p, 'Vesper');
   await p.getByRole('button', { name: /^Air/ }).click();
   // Hexagons: tap one to plant, drag across a row to plant more.
   const W = 15;
@@ -177,7 +188,7 @@ test('Garden Siege: hexagons, rock and rabbit holes, looking closer, and leaving
   await shot(p, t.outputPath('siege-11-hex.png'));
 
   // The Warren: nothing grows on a rabbit hole.
-  await G(p, '(g) => { g.start("WRRN42", "warren"); g.coins(99); g.act({ type: "unlock", element: "water" }); for (let k = 0; k < 12; k++) if (k !== 2) g.act({ type: "plant", cell: 12 * 12 + k }); }');
+  await G(p, '(g) => { g.start("WRRN42", "warren"); g.act({ type: "keeper", kind: "badger" }); g.coins(99); g.act({ type: "unlock", element: "water" }); for (let k = 0; k < 12; k++) if (k !== 2) g.act({ type: "plant", cell: 12 * 12 + k }); }');
   await tapSquare(p, 2, 2, 12);
   await expect(info(p)).toContainText('abbit hole');
   await shot(p, t.outputPath('siege-12-warren.png'));
@@ -201,6 +212,7 @@ test('Garden Siege: gifts, hybrids, calling a wave early, a season won, its meda
   await fresh(p);
   await G(p, '(g) => g.start("HYBRDS", "kitchen", "sprout")');
   await go(p, 'siege');
+  await keeper(p, 'Old Moss');
   await p.getByRole('button', { name: /^Water/ }).click();
   // Wave 1, with wave 2 called in on top of it.
   await p.getByRole('button', { name: /^Send for wave 1/ }).click();
@@ -209,6 +221,9 @@ test('Garden Siege: gifts, hybrids, calling a wave early, a season won, its meda
   await call.click({ timeout: 25_000 });
   await p.getByRole('button', { name: /Finish/ }).click();
   await expect(p.locator('.gs-hud')).toContainText('Wave 3 of 20');
+
+  // Two waves are enough for Old Moss to learn a skill.
+  await p.getByRole('dialog', { name: 'Choose a skill' }).getByRole('button', { name: /Moss underfoot/ }).click();
 
   // A mazed garden through the hooks, with every element and defenders at their best beside the way.
   await G(p, `(g) => {
@@ -228,8 +243,18 @@ test('Garden Siege: gifts, hybrids, calling a wave early, a season won, its meda
   await p.getByRole('button', { name: /Grow into Salamander/ }).click();
   expect((await kinds(p)).filter((k) => k === 'salamander').length).toBe(1);
 
+  // A hybrid at its best grows once more with a third element, and there's room for one of each.
+  await p.getByRole('button', { name: /^Upgrade/ }).click();
+  await p.getByRole('button', { name: /^Upgrade/ }).click();
+  await expect(p.getByRole('button', { name: /Grow into Adder/ })).toBeVisible();
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-20b-great.png'));
+  await p.getByRole('button', { name: /Grow into Kingfisher/ }).click();
+  expect((await kinds(p)).filter((k) => k === 'kingfisher').length).toBe(1);
+
   // After wave 3, a gift: it waits while the garden is looked at, and has to be picked before the next wave.
   await G(p, '(g) => g.act({ type: "wave" })');
+  // The keeper's skill waits until the gift is chosen.
   const gifts = p.getByRole('dialog', { name: 'Pick a gift' });
   await expect(gifts).toBeVisible();
   await p.waitForTimeout(500);
@@ -241,6 +266,7 @@ test('Garden Siege: gifts, hybrids, calling a wave early, a season won, its meda
   await p.getByRole('button', { name: /Swap all three/ }).click();
   await p.locator('.gs-gift').first().click();
   expect((await G(p, '(g) => g.state().gifts') as string[]).length).toBe(1);
+  await expect(p.locator('.gs-end')).toHaveCount(0);
 
   // The rest of the season.
   await G(p, '(g) => { for (let i = 0; i < 25 && g.state().phase === "build"; i++) { const s = g.state(); if (s.offer) g.act({ type: "gift", gift: s.offer[0] }); g.act({ type: "wave" }); } }');
@@ -266,15 +292,23 @@ test('Garden Siege: the siege of the day keeps its own place, and the field guid
   await p.getByRole('button', { name: /^Siege of the day/ }).click();
   await expect(p.locator('.siege-board')).toBeVisible();
   expect(await G(p, '(g) => typeof g.state().day')).toBe('string');
+  // The day chooses the keeper, the same for everyone.
+  expect(await G(p, '(g) => typeof g.state().keeper.kind')).toBe('string');
   await p.getByRole('button', { name: /^Earth/ }).click();
+  await p.getByRole('button', { name: 'Season menu' }).click();
   await p.getByRole('button', { name: 'Field guide' }).click();
   const guide = p.getByRole('dialog');
   await expect(guide).toContainText('Porcupine');
+  await expect(guide).toContainText('Peacock');
   await shot(p, t.outputPath('siege-30-defenders.png'));
+  await guide.getByRole('button', { name: 'Keepers' }).click();
+  await expect(guide).toContainText('Old Moss the Tortoise');
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-30b-keepers.png'));
   await guide.getByRole('button', { name: 'Pests' }).click();
   await expect(guide).toContainText('Grasshopper');
   await shot(p, t.outputPath('siege-31-pests.png'));
-  await guide.getByRole('button', { name: 'How to play' }).click();
+  await guide.getByRole('button', { name: 'Rules' }).click();
   await expect(guide).toContainText('Make them walk');
   await close(p);
   // Back out: the player's own season is still there.
@@ -282,4 +316,66 @@ test('Garden Siege: the siege of the day keeps its own place, and the field guid
   await go(p, 'title');
   await expect(p.getByRole('button', { name: /^Siege of the day/ })).toBeVisible();
   await expect.poll(() => p.evaluate(() => JSON.parse(localStorage.getItem('cagebreakers.siege')!).map)).toBe('meadow');
+});
+
+test('Garden Siege: a keeper is moved, sent, called, tires, and learns a skill', async ({ page: p }, t) => {
+  await fresh(p);
+  await G(p, '(g) => g.start("KEEPS4", "kitchen", "sprout")');
+  await go(p, 'siege');
+  await keeper(p, 'Bramwell');
+  await p.getByRole('button', { name: /^Water/ }).click();
+  const post = () => G(p, '(g) => g.state().keeper.post') as Promise<number>;
+
+  // Between waves: tap him, then a tile, and one undo takes it back.
+  const from = await post();
+  await tapSquare(p, Math.floor(from / COLS), from % COLS);
+  await expect(info(p)).toContainText('Tap a tile to send him there');
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-40-lead.png'));
+  await tapSquare(p, 3, 5);
+  expect(await post()).toBe(3 * COLS + 5);
+  await p.getByRole('button', { name: 'Undo' }).click();
+  expect(await post()).toBe(from);
+  // Or drag him in one go. Nothing is planted on the way.
+  const a = await squareAt(p, Math.floor(from / COLS), from % COLS), b = await squareAt(p, 4, 5);
+  await p.mouse.move(a.x, a.y);
+  await p.mouse.down();
+  for (let i = 1; i <= 10; i++) await p.mouse.move(a.x + ((b.x - a.x) * i) / 10, a.y + ((b.y - a.y) * i) / 10);
+  await p.mouse.up();
+  expect(await post()).toBe(4 * COLS + 5);
+  expect(await kinds(p)).toEqual([]);
+
+  // During a wave: a tap sends him, and his call goes off.
+  await p.getByRole('button', { name: /^Send for wave 1/ }).click();
+  await p.waitForTimeout(1500);
+  await tapSquare(p, 6, 5);
+  await p.getByRole('button', { name: /^Bramwell: Roar, ready/ }).click();
+  await expect(p.getByRole('button', { name: /^Bramwell: Roar, resting/ })).toBeVisible();
+  const moves = await G(p, '(g) => g.moves()') as Any[];
+  expect(moves.map((m) => m.do)).toEqual(['go', 'keeper']);
+  await noSmallButtons(p);
+  await p.screenshot({ path: t.outputPath('siege-41-roar.png') });
+  await p.getByRole('button', { name: /Finish/ }).click();
+  // He starts the next wave where he was last sent.
+  expect(await post()).toBe(6 * COLS + 5);
+
+  // Eight pests are enough for level 2: one skill of two, now or later.
+  const skills = p.getByRole('dialog', { name: 'Choose a skill' });
+  if (!(await skills.count())) await G(p, '(g) => g.set({ keeper: { ...g.state().keeper, learned: 10 } })');
+  await expect(skills).toBeVisible();
+  await p.waitForTimeout(500);
+  await noSmallButtons(p);
+  await shot(p, t.outputPath('siege-42-skill.png'));
+  await p.getByRole('button', { name: 'Choose later' }).click();
+  await expect(skills).toHaveCount(0);
+  await p.getByRole('button', { name: /^Bramwell, level 2: a skill to choose/ }).click();
+  await p.waitForTimeout(400);
+  await noSmallButtons(p);
+  await p.getByRole('button', { name: /Broad back/ }).click();
+  expect(await G(p, '(g) => g.state().keeper.skills')).toEqual(['broadback']);
+  await shot(p, t.outputPath('siege-43-keeper.png'));
+  await close(p);
+  // The season comes back with him in it.
+  await go(p, 'siege');
+  expect(await G(p, '(g) => [g.state().keeper.kind, g.state().keeper.skills.length]')).toEqual(['badger', 1]);
 });

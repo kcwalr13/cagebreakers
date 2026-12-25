@@ -15,7 +15,7 @@ import { theme } from '../state';
 import { Stage, type View } from './stage';
 import { X, Y, fieldAt, geoOf, lookNow } from './scene';
 import {
-  advance, aimedAt, arming, beginStroke, brush, castAt, dragField, fitScale, ghost, live, paused, playing, popped, previewing, refusedAt, releaseField, selected, siege, speed, tapField, zoom, plantOne,
+  advance, aimedAt, arming, beginStroke, brush, castAt, dragField, fitScale, ghost, leadTo, leading, live, paused, playing, popped, previewing, refusedAt, releaseField, selected, sendKeeper, sent, siege, speed, tapField, zoom, plantOne,
 } from './state';
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -34,6 +34,8 @@ type Gesture =
   /** Carrying a defender over the lawn, to plant where the finger lifts. */
   | { mode: 'carry' }
   | { mode: 'aim' }
+  /** Carrying the keeper to where they should stand. */
+  | { mode: 'lead'; to: number | null }
   | { mode: 'pan' }
   | { mode: 'pinch'; d0: number; z0: number; at: Pt }
   | { mode: 'none' };
@@ -94,6 +96,7 @@ export function Board({ s }: { s: SiegeState }) {
       st.draw({
         s: q ? q.before : cur, walks, view: viewOf(st, z?.map === f.map.id ? z : null), moving: now - moved < 140, wave: q?.sim ?? null, prev: q?.prev ?? new Map(), ahead: q?.ahead ?? 0,
         seedlings: q ? Math.max(0, q.before.seedlings - q.sim.eaten) : cur.seedlings, now, clock,
+        keeper: { leading: leading.peek(), to: gesture.current.mode === 'lead' ? gesture.current.to : null, sent: sent.peek() },
         at: { held, ghost: preview && piece ? { cell: piece.cell, kind: preview, ok: true } : ghost.peek(), refused: refusedAt.peek(), aiming: aim && aimedAt.peek() ? { power: aim, at: aimedAt.peek()! } : null },
         flights: kinds.some((k) => PESTS[k].moves === 'flies' || PESTS[k].child?.kind === 'moth'), moles: kinds.some((k) => PESTS[k].moves === 'digs'), hops: kinds.some((k) => PESTS[k].moves === 'hops'),
       });
@@ -111,7 +114,7 @@ export function Board({ s }: { s: SiegeState }) {
     ro.observe(el.parentElement!);
     // Anything the picture depends on wakes it.
     const stop = effect(() => {
-      void siege.value; void selected.value; void ghost.value; void arming.value; void aimedAt.value; void refusedAt.value; void paused.value; void previewing.value; void playing.value;
+      void siege.value; void selected.value; void ghost.value; void arming.value; void aimedAt.value; void refusedAt.value; void paused.value; void previewing.value; void playing.value; void leading.value; void sent.value;
       wake();
     });
     const stopZoom = effect(() => { void zoom.value; moved = performance.now(); clearTimeout(settle); settle = setTimeout(() => wake(), 160); wake(); });
@@ -173,13 +176,15 @@ export function Board({ s }: { s: SiegeState }) {
     if (gs.mode === 'press') {
       if (Math.hypot(e.clientX - gs.x, e.clientY - gs.y) < 8) return;
       const building = !playing.value && gs.cell !== null && !s.placed.some((p) => p.cell === gs.cell);
-      if (building && brush.value !== 'bramble') { selected.value = null; gesture.current = { mode: 'carry' }; }
+      if (!playing.value && s.keeper && gs.cell === s.keeper.post) { selected.value = null; leading.value = true; gesture.current = { mode: 'lead', to: gs.cell }; }
+      else if (building && brush.value !== 'bramble') { selected.value = null; gesture.current = { mode: 'carry' }; }
       else if (building && beginStroke(gs.cell!)) gesture.current = { mode: 'paint', last: gs.at };
       else gesture.current = zoom.value ? { mode: 'pan' } : { mode: 'none' };
     }
     const now = gesture.current;
     if (now.mode === 'aim') aimedAt.value = inside(at);
     else if (now.mode === 'carry') showGhost(at);
+    else if (now.mode === 'lead') { now.to = cellAt(at); sent.value = { at, t: 0 }; }
     else if (now.mode === 'paint') {
       const from = now.last, n = Math.max(1, Math.ceil(Math.hypot(at.x - from.x, at.y - from.y) / 0.25));
       for (let i = 1; i <= n; i++) { const c = cellAt({ x: from.x + ((at.x - from.x) * i) / n, y: from.y + ((at.y - from.y) * i) / n }); if (c !== null) dragField(c); }
@@ -195,7 +200,9 @@ export function Board({ s }: { s: SiegeState }) {
   const onUp = (e: PointerEvent) => {
     if (!fingers.current.delete(e.pointerId)) return;
     const gs = gesture.current, up = e.type === 'pointerup';
-    if (gs.mode === 'press' && up && gs.cell !== null) tapField(gs.cell);
+    if (gs.mode === 'press' && up && playing.value) sendKeeper(inside(gs.at));
+    else if (gs.mode === 'press' && up && gs.cell !== null) tapField(gs.cell);
+    if (gs.mode === 'lead') { leading.value = false; sent.value = null; if (up && gs.to !== null && gs.to !== s.keeper?.post) leadTo(gs.to); }
     if (gs.mode === 'paint') releaseField();
     if (gs.mode === 'carry') { const g = ghost.value; ghost.value = null; if (up && g) { if (s.placed.some((p) => p.cell === g.cell)) tapField(g.cell); else plantOne(g.cell); } }
     if (gs.mode === 'aim') { const at = aimedAt.value; if (up && at) castAt(at); else aimedAt.value = null; }

@@ -31,6 +31,10 @@ export interface Stats {
   slow: number;
   slowFor: number;
   push: number;
+  venom: number;
+  venomFor: number;
+  stun: number;
+  leaps: number;
   air: 'no' | 'yes' | 'double';
   pierce: boolean;
   /** Other elements growing right beside it. */
@@ -62,7 +66,7 @@ export function statsOf(g: Garden, p: Standing, byCell = cellsOf(g)): Stats {
   const bonuses: Bonus[] = [];
   const st: Stats = {
     harm: lv.damage, range: lv.range, every: lv.every, splash: lv.splash ?? 0, targets: lv.targets ?? 1, slow: lv.slow ?? 1, slowFor: lv.slowFor ?? 0,
-    push: lv.push ?? 0, air: def.air, pierce: def.pierce, companions: [], bonuses,
+    push: lv.push ?? 0, venom: lv.venom?.share ?? 0, venomFor: lv.venom?.seconds ?? 0, stun: lv.stun ?? 0, leaps: lv.leaps ?? 0, air: def.air, pierce: def.pierce, companions: [], bonuses,
   };
   if (p.kind === 'hive') return st;
   if (p.kind === 'bramble') {
@@ -91,7 +95,7 @@ export function statsOf(g: Garden, p: Standing, byCell = cellsOf(g)): Stats {
   if (has('wildflowers') && p.level === 0) more('Wildflowers', GIFT.wildflowers);
   if (has('pruning') && p.level === def.levels.length - 1) more('Hard pruning', GIFT.pruning);
   if (has('purestrain') && g.elements.length === 1) more('Pure strain', GIFT.purestrain);
-  if (has('vigour') && own.length === 2) more('Hybrid vigour', GIFT.vigour);
+  if (has('vigour') && own.length >= 2) more('Hybrid vigour', GIFT.vigour);
   if (has('oldhands') && p.stopped) more('Old hands', 1 + Math.min(GIFT.oldhands.most, p.stopped * GIFT.oldhands.each));
   st.harm *= mult;
 
@@ -100,13 +104,13 @@ export function statsOf(g: Garden, p: Standing, byCell = cellsOf(g)): Stats {
   if (has('mulch')) reach('Mulch', GIFT.mulch);
   if (has('tailwind') && own.includes('air')) reach('Tailwind', GIFT.tailwind);
 
-  // Only the best sunflower near a defender quickens it, and never itself.
-  let haste = 0;
+  // Only the best sunflower or peacock near a defender quickens it, and never itself.
+  let haste = 0, by = '';
   for (const q of g.placed) {
-    const h = q.kind === 'sunflower' && q.id !== p.id ? DEFENDERS.sunflower.levels[q.level]!.hastens! : null;
-    if (h && h.by > haste && near(f, q.cell, p.cell) <= h.range) haste = h.by;
+    const h = q.id !== p.id ? DEFENDERS[q.kind].levels[q.level]!.hastens : undefined;
+    if (h && h.by > haste && near(f, q.cell, p.cell) <= h.range) { haste = h.by; by = DEFENDERS[q.kind].name; }
   }
-  if (haste) { st.every /= 1 + haste; bonuses.push({ label: 'Sunflower', value: `${pct(haste)} pace` }); }
+  if (haste) { st.every /= 1 + haste; bonuses.push({ label: by, value: `${pct(haste)} pace` }); }
   if (has('heatwave') && own.includes('sun')) { st.every /= GIFT.heatwave; bonuses.push({ label: 'Heat wave', value: `${pct(GIFT.heatwave - 1)} pace` }); }
 
   if (has('spring') && own.includes('water')) {

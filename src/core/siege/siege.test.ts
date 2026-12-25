@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFENDERS, type DefenderId, ELDERS, ELEMENTS, GIFT, GIFTS, GIFT_IDS, PESTS, POWERS, type PestId, SEASON, SEASON_WAVES, SHED, SHED_EFFECT, SIEGE, SKILLS, SKILL_IDS,
+  DEFENDERS, type DefenderId, ELDERS, ELEMENTS, ELEMENT_IDS, GIFT, GREATS, GIFTS, GIFT_IDS, PESTS, POWERS, type PestId, SEASON, SEASON_WAVES, SHED, SHED_EFFECT, SIEGE, SKILLS, SKILL_IDS,
 } from '../../content/siege';
 import { MAPS } from '../../content/siege-maps';
 import { distances, fieldOf, groundRoute, hopOf, walkOf, walksOf } from './field';
@@ -8,8 +8,10 @@ import {
   type SiegeAction, type SiegeState, actSiege, bonusOf, growthsOf, honeyOf, hybridOf, improvePrice, interestOn, migrateSiege, newSiege, offerFor, plantBlocker, refundOf, siegeScore, startWave,
   unlockPrice, walksNow,
 } from './run';
-import { type WaveMove, type WaveSim, biteOf, callCoins, canCall, giftAfter, isUnder, layersOf, mobAt, moveNow, powerReady, runWave, stepWave } from './sim';
+import { type WaveMove, type WaveSim, biteOf, callCoins, canCall, giftAfter, isUnder, layersOf, mobAt, callReady, moveNow, powerReady, runWave, stepWave } from './sim';
 import { bestEver, dailySeason, emptyBook, medals, meet, migrateBook, recordSeason } from './book';
+import { KEEPER, KEEPERS, KEEPER_IDS, type KeeperId } from '../../content/keepers';
+import { choiceOf, knackOf, learnedFor, levelOf, traitsOf } from './keeper';
 import { type Standing, statsOf } from './stats';
 import { strengthAt, toughness, waveOf, waveQueue } from './waves';
 
@@ -334,12 +336,13 @@ describe('gifts', () => {
 
   it('are only ones the garden can use, never one it has', () => {
     for (let i = 0; i < 60; i++) {
-      const g = offerFor({ seed: `OFFER${i}`, gifts: ['duck', 'mulch'], elements: ['water', 'sun'], swaps: 1, wave: 9 });
+      const g = offerFor({ seed: `OFFER${i}`, gifts: ['duck', 'mulch'], elements: ['water', 'sun'], swaps: 1, wave: 9, keeper: null });
       expect(new Set(g).size).toBe(3);
       for (const id of g) {
         expect(['duck', 'mulch']).not.toContain(id);
         expect(GIFTS[id].needs === undefined || ['water', 'sun'].includes(GIFTS[id].needs!)).toBe(true);
         expect(id).not.toBe('purestrain');
+        expect(GIFTS[id].keeper).toBeUndefined();
       }
     }
     expect(GIFT_IDS.length).toBeGreaterThan(20);
@@ -435,6 +438,155 @@ describe('the tech tree', () => {
       }
     }
     expect(pairs.size).toBe(6);
+  });
+});
+
+describe('great defenders', () => {
+  it('grow from a hybrid at its best and a third element, one of each to a garden', () => {
+    const toads = beside('toad', 2, [3, 5]);
+    let s = standing(toads, { coins: 500, elements: ['water', 'earth'] });
+    expect(growthsOf(s, s.placed[0]!).map((g) => [g.into, g.open])).toEqual([['heron', false], ['adder', false]]);
+    expect(growthsOf(s, { kind: 'toad', level: 1 })).toEqual([]);
+    expect(growthsOf(s, { kind: 'bullfrog', level: 2 })).toEqual([]);
+    expect(actSiege(s, { type: 'grow', id: 1, into: 'heron' }).reason).toMatch(/unlock air/i);
+    s = act({ ...s, elements: ['water', 'earth', 'air'] }, { type: 'grow', id: 1, into: 'heron' });
+    expect(actSiege(s, { type: 'grow', id: 2, into: 'heron' }).reason).toMatch(/only one heron/);
+    expect(growthsOf(s, s.placed[1]!)[0]).toMatchObject({ into: 'heron', open: false, taken: true });
+  });
+
+  it('are one for every three elements', () => {
+    expect(GREATS.map((g) => ELEMENT_IDS.filter((e) => !DEFENDERS[g].elements.includes(e)).join())).toEqual(['sun', 'air', 'earth', 'water']);
+    for (const g of GREATS) expect(DEFENDERS[g]).toMatchObject({ tier: 3, levels: { length: 3 } });
+  });
+
+  it('do what they say: venom takes a share, a kingfisher leaps on, a peacock dazzles', () => {
+    const venom = only(standing(beside('adder', 0, [4])), 'greatSnail', { giant: 'snail' });
+    venom.towers[0]!.stats.harm = 0.001;
+    runWave(venom);
+    expect(venom.towers[0]!.dealt).toBeGreaterThan(PESTS.snail.hp * 4 * 0.2);
+    const leaps = only(standing(beside('kingfisher', 0, [3])), 'slug', 'slug', 'slug', 'slug');
+    leaps.queue.forEach((q) => { q.tick = 0; });
+    let most = 0;
+    while (!leaps.done) { stepWave(leaps); for (const e of leaps.events) if (e.t === 'strike') most = Math.max(most, e.to.length); }
+    expect(most).toBe(4);
+    const quick = runWave(only(standing([]), 'beetle')).tick;
+    const slow = only(standing(beside('peacock', 0, [6])), 'beetle');
+    slow.towers[0]!.stats.harm = 0;
+    expect(runWave(slow).tick).toBeGreaterThan(quick + 20);
+  });
+});
+
+/** A wave with a keeper at a level, with these skills, standing on a tile. */
+const kept = (kind: KeeperId, cell: number, level = 1, skills: string[] = [], placed: Standing[] = [], more: Partial<SiegeState> = {}) =>
+  standing(placed, { keeper: { kind, learned: learnedFor(level), skills, post: cell }, ...more });
+
+describe('keepers', () => {
+  const MIDDLE = cellAt(7, mid);
+
+  it('are chosen once, start on the path, and stand anywhere but rock and water', () => {
+    let s = act(newSiege('KEEPS'), { type: 'keeper', kind: 'badger' });
+    expect(walkNow(s)).toContain(s.keeper!.post);
+    expect(actSiege(s, { type: 'keeper', kind: 'fox' }).reason).toMatch(/Bramwell/);
+    s = act(s, { type: 'post', cell: MIDDLE });
+    expect(s.keeper!.post).toBe(MIDDLE);
+    const f = fieldOf('water'), pond = f.terrain.indexOf('pond');
+    expect(actSiege(newSiege('KEEPS', 'x', 'water', 'gardener', undefined, 'fox'), { type: 'post', cell: pond }).ok).toBe(false);
+  });
+
+  it('hold pests up on the path, only so many, and tire', () => {
+    const open = runWave(only(standing([]), 'beetle')).tick;
+    const s = kept('badger', MIDDLE);
+    const w = only(s, 'beetle', 'beetle', 'beetle', 'beetle', 'beetle');
+    w.hero!.t.harm = 0.5;
+    let held = 0, tired = 0;
+    while (!w.done) { stepWave(w); held = Math.max(held, w.mobs.filter((m) => m.held).length); tired += w.events.filter((e) => e.t === 'tired').length; }
+    expect(held).toBe(KEEPERS.badger.traits.holds);
+    expect(w.tick).toBeGreaterThan(open);
+    // Too much for him alone: a crowd of the strongest wears him out, and he goes to rest.
+    const crowd = only({ ...s, wave: 16 }, ...Array.from({ length: 10 }, () => 'beetle' as const));
+    while (!crowd.done) { stepWave(crowd); tired += crowd.events.filter((e) => e.t === 'tired').length; }
+    expect(tired).toBeGreaterThan(0);
+  });
+
+  it('go where they are sent, and the wave replays from the moves', () => {
+    const s = kept('badger', cellAt(12, mid), 3);
+    const w = startWave(s);
+    for (let i = 0; i < 40; i++) stepWave(w);
+    expect(moveNow(w, { do: 'go', at: kitchen.mids[MIDDLE]! })).toBe(true);
+    while (!w.done) { stepWave(w); if (callReady(w) && w.mobs.length > 3) moveNow(w, { do: 'keeper' }); }
+    expect(w.moves.map((m) => m.do)).toContain('keeper');
+    const again = runWave(startWave(s), w.moves);
+    expect([again.tick, again.hero!.dealt, again.eaten]).toEqual([w.tick, w.hero!.dealt, w.eaten]);
+    const after = act(s, { type: 'wave', moves: w.moves });
+    expect(after.keeper).toMatchObject({ post: MIDDLE, stopped: w.hero!.stopped });
+    expect(after.keeper!.learned).toBeGreaterThan(s.keeper!.learned);
+  });
+
+  it('learn from what is stopped, most of all near them, whoever stops it, and choose one of two skills a level', () => {
+    const frogs = beside('frog', 2, [2, 3, 4]);
+    const near = runWave(only(kept('robin', cellAt(3, mid - 1), 1, [], frogs), 'snail', 'snail')).hero!, far = runWave(only(kept('robin', cellAt(13, 0), 1, [], frogs), 'snail', 'snail')).hero!;
+    expect(near.learned).toBeCloseTo(2 * PESTS.snail.threat, 5);
+    expect(far.learned).toBeCloseTo(2 * PESTS.snail.threat * KEEPER.learnFar, 5);
+    let s = kept('fox', MIDDLE, 3);
+    expect(choiceOf(s.keeper!)!.map((k) => k.id)).toEqual(['quickfeet', 'longhunt']);
+    expect(actSiege(s, { type: 'learn', skill: 'looseends' }).ok).toBe(false);
+    s = act(s, { type: 'learn', skill: 'quickfeet' });
+    s = act(s, { type: 'learn', skill: 'looseends' });
+    expect(choiceOf(s.keeper!)).toBe(null);
+    expect(levelOf(learnedFor(9))).toBe(9);
+  });
+
+  it('have five pairs of skills each, and every one changes something', () => {
+    const ids = KEEPER_IDS.flatMap((k) => KEEPERS[k].skills.flat().map((x) => x.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(KEEPERS.badger.skills.length).toBeLessThanOrEqual(KEEPER.levels.length);
+    for (const k of KEEPER_IDS) {
+      expect(KEEPERS[k].skills).toHaveLength(5);
+      const plain = traitsOf(k, 4, []);
+      for (const x of KEEPERS[k].skills.flat()) expect(traitsOf(k, 4, [x.id]), x.id).not.toEqual(plain);
+    }
+    expect(traitsOf('badger', 1, [], ['tea']).callRest).toBeCloseTo(KEEPERS.badger.traits.callRest * GIFT.tea);
+    expect(traitsOf('tortoise', 1, [], ['boots']).stride).toBeCloseTo(KEEPERS.tortoise.traits.stride * 2);
+  });
+
+  it('each have their call', () => {
+    const early = (s: SiegeState, ...k: PestId[]) => { const w = only(s, ...k); w.hero!.t.harm = 4; w.hero!.ready = 999; for (let i = 0; i < 90; i++) stepWave(w); return w; };
+    // Bramwell's roar stops everything near him, flyers too.
+    const b = early(kept('badger', cellAt(4, mid)), 'slug', 'moth');
+    expect(moveNow(b, { do: 'keeper' })).toBe(true);
+    expect(b.mobs.filter((m) => m.stunned > b.tick).map((m) => m.kind).sort()).toEqual(['moth', 'slug']);
+    expect(moveNow(b, { do: 'keeper' })).toBe(false);
+    // Vesper lands on the strongest pest, wherever it is.
+    const v = early(kept('fox', cellAt(12, 0)), 'slug', 'beetle');
+    moveNow(v, { do: 'keeper' });
+    expect(v.mobs.find((m) => m.kind === 'beetle')!.hp).toBeLessThanOrEqual(0);
+    // Pip's chorus quickens every defender.
+    const strikes = (sing: boolean) => { const w = only(kept('robin', cellAt(12, 0), 1, [], beside('frog', 0, [3])), 'greatSnail'); let n = 0; for (let i = 0; i < 260; i++) { if (i === 140 && sing) moveNow(w, { do: 'keeper' }); stepWave(w); n += w.events.filter((e) => e.t === 'strike').length; } return n; };
+    expect(strikes(true)).toBeGreaterThan(strikes(false));
+    // Old Moss roots what's near, flyers too.
+    const m = early(kept('tortoise', cellAt(4, mid)), 'slug', 'moth');
+    moveNow(m, { do: 'keeper' });
+    expect(m.mobs.every((x) => x.stunned > m.tick)).toBe(true);
+  });
+
+  it('make a hedge count for more: brambles near Bramwell scratch harder, and he reaches the paths either side', () => {
+    const hedge = beside('bramble', 0, [6, 7, 8]);
+    const scratched = (k: SiegeState) => { const w = only(k, 'beetle'); if (w.hero) w.hero.t.harm = 0; for (let i = 0; i < 400 && !w.done; i++) stepWave(w); return w.towers.reduce((n, x) => n + x.dealt, 0); };
+    expect(scratched(standing(hedge))).toBe(0); // armour turns a bramble's scratch
+    expect(scratched(kept('badger', cellAt(7, mid), 1, [], hedge))).toBeGreaterThan(0);
+    expect(traitsOf('badger', 5, []).auraScratch).toBeCloseTo(5 * traitsOf('badger', 1, []).auraScratch);
+    expect(traitsOf('badger', 1, []).range).toBeGreaterThan(2);
+  });
+
+  it('lift the defenders near them, and mark what they strike', () => {
+    const dealt = (k: SiegeState) => { const w = only(k, 'greatSnail'); runWave(w); return w.towers[0]!.dealt; };
+    const frog = beside('frog', 0, [6]);
+    const alone = dealt(standing(frog)), sung = dealt(kept('robin', cellAt(6, mid + 2), 1, [], frog, {}));
+    expect(sung).toBeGreaterThan(alone * 1.1);
+    const w = only(kept('fox', MIDDLE, 4, ['quickfeet', 'looseends', 'scent']), 'greatSnail');
+    let marked = false;
+    while (!w.done) { stepWave(w); marked ||= w.mobs.some((x) => x.markUntil > w.tick && x.mark === knackOf('fox', 'scent')!.set!.mark); }
+    expect(marked).toBe(true);
   });
 });
 
@@ -597,10 +749,16 @@ describe('the gardens', () => {
   it('reads older saves: before gardens as the Kitchen Garden, before levels as a Gardener', () => {
     const v2 = { ...newSiege('OLDOLD'), v: 2 } as Record<string, unknown>;
     delete v2.map;
-    expect(migrateSiege(v2)).toMatchObject({ v: 4, map: 'kitchen', skill: 'gardener', gifts: [] });
+    expect(migrateSiege(v2)).toMatchObject({ v: 5, map: 'kitchen', skill: 'gardener', gifts: [], keeper: null });
     const v3 = { ...newSiege('OLDOLD', 'x', 'warren'), v: 3 } as Record<string, unknown>;
     for (const k of ['skill', 'gifts', 'offer', 'swaps', 'endless', 'wonWith']) delete v3[k];
-    expect(migrateSiege(v3)).toMatchObject({ v: 4, map: 'warren', skill: 'gardener', gifts: [], offer: null, swaps: 1 });
+    expect(migrateSiege(v3)).toMatchObject({ v: 5, map: 'warren', skill: 'gardener', gifts: [], offer: null, swaps: 1 });
+    // One from before keepers keeps everything else, and can still choose one, who has caught up a little.
+    const v4 = { ...newSiege('OLDOLD', 'x', 'warren', 'master'), v: 4, wave: 9, coins: 77 } as Record<string, unknown>;
+    delete v4.keeper;
+    const now = migrateSiege(v4)!;
+    expect(now).toMatchObject({ v: 5, map: 'warren', skill: 'master', wave: 9, coins: 77, keeper: null });
+    expect(levelOf(act(now, { type: 'keeper', kind: 'fox' }).keeper!.learned)).toBeGreaterThan(1);
     expect(migrateSiege(newSiege('NEWNEW'))).toEqual(newSiege('NEWNEW'));
     expect(migrateSiege({ v: 1, placed: [] })).toBe(null);
     expect(distances(kitchen, new Set())[ENTRY]).toBe(H - 1);

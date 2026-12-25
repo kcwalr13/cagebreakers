@@ -28,6 +28,7 @@ import { SiegeScreen } from './siege/SiegeScreen';
 import { GardenPicture, pestLine, waveKinds } from './siege/Portrait';
 import { SiegeGardens } from './siege/Gardens';
 import { loadSiege, openSiege, siege, siegeBest, siegeBook, siegeMedals, startDailySiege } from './siege/state';
+import { KEEPERS } from '../content/keepers';
 import { SEASON_WAVES, skillById } from '../content/siege';
 import { dailySeason } from '../core/siege/book';
 import { MAPS, mapById } from '../content/siege-maps';
@@ -172,11 +173,11 @@ function SiegeMenu() {
       </button>
       <button class="menu-card" onClick={() => { startDailySiege(); screen.value = 'siege'; }}>
         <span class="mc-title"><Icon name="daily" class="ico inline-ico big" /> Siege of the day <span class="mc-date">{now.getDate()} {MONTHS[now.getMonth()]}</span></span>
-        <span class="mc-sub">{mapById(d.map).name} as a {skillById(d.skill).name}, the same for everyone. {daily?.phase === 'build' && (daily.wave > 1 || daily.placed.length) ? `You're at wave ${daily.wave}.` : best !== undefined ? `Your best today: ${best}.` : 'A new one tomorrow.'}</span>
+        <span class="mc-sub">{mapById(d.map).name} as a {skillById(d.skill).name}, with {KEEPERS[d.keeper].name} the {KEEPERS[d.keeper].animal}. The same for everyone. {daily?.phase === 'build' && (daily.wave > 1 || daily.placed.length) ? `You're at wave ${daily.wave}.` : best !== undefined ? `Your best today: ${best}.` : 'A new one tomorrow.'}</span>
       </button>
       <button class="menu-card" onClick={() => (sheet.value = { kind: 'siege-guide', tab: 'how' })}>
         <span class="mc-title"><Icon name="guide" class="ico inline-ico big" /> Field guide</span>
-        <span class="mc-sub">How to play, every defender, and what stops every pest.</span>
+        <span class="mc-sub">How to play, every keeper and defender, and what stops every pest.</span>
       </button>
     </nav>
   );

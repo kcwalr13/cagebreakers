@@ -12,6 +12,7 @@ import { BookSheet, StationSheet } from './Scriptorium';
 import { HomeTileSheet } from './Home';
 import { DewHelp } from './dewfall/DewfallScreen';
 import { SiegeGarden } from './siege/Gardens';
+import { SiegeKeeper } from './siege/Keeper';
 import { SiegeGuide, SiegeMenuSheet, SiegePest, SiegePiece, SiegeShed, SiegeWaves } from './siege/Guide';
 import { profile } from './meta';
 import { stationById } from '../content/stations';
@@ -243,7 +244,7 @@ export function Sheets() {
   return (
     <>
       <div class="scrim" onClick={() => (sheet.value = null)} />
-      <div class="sheet" role="dialog" aria-modal="true">
+      <div class="sheet" key={s.kind} role="dialog" aria-modal="true">
         {s.kind === 'cage' ? <CageSheet cageId={s.cage} />
           : s.kind === 'menu' ? <MenuSheet />
           : s.kind === 'tool' ? <ToolSheet tool={s.tool} />
@@ -254,6 +255,7 @@ export function Sheets() {
           : s.kind === 'home-tile' ? <HomeTileSheet at={s.at} />
           : s.kind === 'dew-help' ? <DewHelp />
           : s.kind === 'siege-guide' ? <SiegeGuide {...(s.tab ? { tab: s.tab } : {})} />
+          : s.kind === 'siege-keeper' ? <SiegeKeeper />
           : s.kind === 'siege-shed' ? <SiegeShed />
           : s.kind === 'siege-waves' ? <SiegeWaves />
           : s.kind === 'siege-menu' ? <SiegeMenuSheet />

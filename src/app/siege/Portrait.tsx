@@ -12,7 +12,7 @@ import { type Rooted, bedSpots, drawGround, drawHedges, geoOf, lookNow, sproutAt
 const dpr = () => Math.min(3, window.devicePixelRatio || 1);
 
 /** A creature, `size` CSS pixels across. Pests face right; defenders look up at you. */
-export function Portrait({ id, size = 34, level = 0, shade = false }: { id: PestId | DefenderId; size?: number; level?: number; shade?: boolean }) {
+export function Portrait({ id, size = 34, level = 0, shade = false }: { id: CreatureId | 'bramble'; size?: number; level?: number; shade?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   void theme.value;
   useLayoutEffect(() => {
@@ -27,7 +27,7 @@ export function Portrait({ id, size = 34, level = 0, shade = false }: { id: Pest
     }
     const cid = id as CreatureId;
     // Wings and stings reach past the box; the rest fill the picture.
-    const box = ['stagBeetle', 'dragonfly', 'kestrel'].includes(id) ? 138 : ['wasp', 'waspQueen', 'moth', 'porcupine', 'bumblebee', 'mole', 'grasshopper', 'greatSnail', 'snail', 'slug'].includes(id) ? 126 : 114;
+    const box = ['stagBeetle', 'dragonfly', 'kestrel', 'peacock', 'kingfisher', 'heron', 'fox'].includes(id) ? 138 : ['wasp', 'waspQueen', 'moth', 'porcupine', 'bumblebee', 'mole', 'grasshopper', 'greatSnail', 'snail', 'slug'].includes(id) ? 126 : 114;
     g.translate((size * k) / 2, (size * k) / 2); g.scale((size * k) / box, (size * k) / box);
     if (id in DEFENDERS && !STILL.has(cid)) g.rotate(-Math.PI / 2);
     drawCreature(g, cid, 0.12, level);

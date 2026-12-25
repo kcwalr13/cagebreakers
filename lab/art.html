@@ -6,8 +6,9 @@
 <script type="module">
 import { drawCreature } from '/src/app/siege/art.ts';
 const PESTS=['slug','snail','beetle','moth','aphids','aphid','grasshopper','mole','caterpillar','shieldbug','wasp','greatSnail','stagBeetle','waspQueen'];
-const DEFS=['frog','hedgehog','thrush','marigold','hive','toad','dragonfly','salamander','mantis','owl','bumblebee','bullfrog','porcupine','kestrel','sunflower'];
-const all=[...PESTS,...DEFS], S=150, cols=8, c=document.getElementById('c'), g=c.getContext('2d');
+const DEFS=['frog','hedgehog','thrush','marigold','hive','toad','dragonfly','salamander','mantis','owl','bumblebee','bullfrog','porcupine','kestrel','sunflower','heron','adder','kingfisher','peacock'];
+const KEEPERS=['badger','fox','robin','tortoise'];
+const all=[...KEEPERS,...DEFS.slice(-4),...PESTS,...DEFS.slice(0,-4)], S=150, cols=8, c=document.getElementById('c'), g=c.getContext('2d');
 c.width=cols*S; c.height=Math.ceil(all.length/cols)*(S+16);
 g.fillStyle='#c5d89c'; g.fillRect(0,0,c.width,c.height);
 all.forEach((id,i)=>{const x=(i%cols)*S+S/2,y=Math.floor(i/cols)*(S+16)+S/2;g.save();g.translate(x,y);drawCreature(g,id,.1,2,0,0);g.restore();g.fillStyle='#22301B';g.fillText(id,x-60,y+S/2+8);});

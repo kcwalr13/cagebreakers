@@ -4,7 +4,7 @@
  */
 import { useState } from 'preact/hooks';
 import {
-  DEFENDERS, type DefenderId, ELDERS, ELEMENTS, ELEMENT_IDS, GIFTS, PESTS, type PestId, POWERS, POWER_IDS, SEASON_WAVES, SHED, SHED_IDS, SIEGE, type ShedId, skillById,
+  DEFENDERS, type DefenderId, ELDERS, GREATS, ELEMENTS, ELEMENT_IDS, GIFTS, PESTS, type PestId, POWERS, POWER_IDS, SEASON_WAVES, SHED, SHED_IDS, SIEGE, type ShedId, skillById,
 } from '../../content/siege';
 import { mapById } from '../../content/siege-maps';
 import { bonusOf, costOf, hybridOf, improvePrice, maxLevel } from '../../core/siege/run';
@@ -17,12 +17,14 @@ import { setSetting, settings } from '../settings';
 import { play, unlockAudio } from '../sound';
 import { StatTags, elementClass, income } from './Dock';
 import { GIFT_ICON } from './Overlays';
+import type { CreatureId } from './art';
+import { KeeperGuide } from './Keeper';
 import { Portrait, coinWord, theGarden, waveKinds } from './Portrait';
 import { improveShed, playing, siege, siegeBook, startOver } from './state';
 
 const Close = () => <button class="icon-btn" onClick={() => (sheet.value = null)} aria-label="Close"><Icon name="close" /></button>;
 const SHED_ICON: Record<ShedId, IconName> = { compost: 'compost', thorns: 'thorns', frame: 'frame', can: 'can' };
-const tierName = (k: DefenderId) => { const d = DEFENDERS[k]; return d.tier === 0 ? 'What everything grows from' : k === 'hive' ? 'Grown from a bramble' : d.tier === 1 ? ELEMENTS[d.elements[0]!].name : d.elements.length === 2 ? `Hybrid of ${d.elements.map((e) => ELEMENTS[e].name.toLowerCase()).join(' and ')}` : `Elder of ${ELEMENTS[d.elements[0]!].name.toLowerCase()}`; };
+const tierName = (k: DefenderId) => { const d = DEFENDERS[k]; return d.tier === 0 ? 'What everything grows from' : k === 'hive' ? 'Grown from a bramble' : d.tier === 1 ? ELEMENTS[d.elements[0]!].name : d.tier === 3 ? `Great defender of ${d.elements.map((e) => ELEMENTS[e].name.toLowerCase()).join(', ').replace(/, (\w+)$/, ' and $1')}` : d.elements.length === 2 ? `Hybrid of ${d.elements.map((e) => ELEMENTS[e].name.toLowerCase()).join(' and ')}` : `Elder of ${ELEMENTS[d.elements[0]!].name.toLowerCase()}`; };
 
 const PEST_ORDER: PestId[] = ['slug', 'snail', 'aphids', 'aphid', 'moth', 'beetle', 'grasshopper', 'caterpillar', 'shieldbug', 'mole', 'wasp', 'greatSnail', 'stagBeetle', 'waspQueen'];
 
@@ -44,7 +46,7 @@ function DefenderCard({ id }: { id: DefenderId }) {
   const d = DEFENDERS[id], lv = d.levels[0]!, best = d.levels[d.levels.length - 1]!;
   return (
     <li class={`gs-entry ${elementClass(id)}`}>
-      <span class="gs-entry-art"><Portrait id={id} size={56} level={d.tier === 2 ? 1 : 0} /></span>
+      <span class="gs-entry-art"><Portrait id={id} size={56} level={d.tier >= 2 ? 1 : 0} /></span>
       <span class="gs-entry-text"><b>{d.name}</b> <small>{tierName(id)}</small><br />{d.text}
         {id === 'hive' ? <span class="gs-tags">{d.levels.map((l, i) => <span key={i}><b>{l.honey}</b> coins a wave at {i + 1}</span>)}</span>
           : id === 'bramble' ? null : <span class="gs-tags"><span><b>{lv.damage}–{best.damage}</b> harm</span><span><b>{lv.range}–{best.range}</b> reach</span><span>every <b>{lv.every}</b> s</span>{d.pierce ? <span class="t">through armour</span> : null}{d.air === 'double' ? <span class="t">flyers ×2</span> : d.air === 'yes' ? <span class="t">flyers too</span> : null}</span>}
@@ -53,7 +55,7 @@ function DefenderCard({ id }: { id: DefenderId }) {
   );
 }
 
-type Tab = 'how' | 'defenders' | 'pests';
+type Tab = 'how' | 'defenders' | 'pests' | 'keepers';
 export function SiegeGuide({ tab: first }: { tab?: Tab }) {
   const [tab, setTab] = useState<Tab>(first ?? 'defenders');
   const s = siege.value;
@@ -61,13 +63,13 @@ export function SiegeGuide({ tab: first }: { tab?: Tab }) {
     <>
       <div class="sheet-head"><h2>Field guide</h2><Close /></div>
       <div class="seg" role="group" aria-label="Field guide">
-        {([['defenders', 'Defenders'], ['pests', 'Pests'], ['how', 'How to play']] as const).map(([t, name]) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{name}</button>)}
+        {([['defenders', 'Defenders'], ['keepers', 'Keepers'], ['pests', 'Pests'], ['how', 'Rules']] as const).map(([t, name]) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{name}</button>)}
       </div>
-      {tab === 'how' ? <HowTo /> : tab === 'pests' ? (
+      {tab === 'how' ? <HowTo /> : tab === 'keepers' ? <KeeperGuide /> : tab === 'pests' ? (
         <ul class="gs-entries">{PEST_ORDER.map((id) => <PestCard key={id} id={id} />)}</ul>
       ) : (
         <>
-          <p class="muted-sm">A bramble grows into the defender of any element you've unlocked. Upgrade it twice, and it can grow again: into its own elder, or a hybrid with another of your elements.</p>
+          <p class="muted-sm">A bramble grows into the defender of any element you've unlocked. Upgrade it twice, and it can grow again: into its own elder, or a hybrid with another of your elements. A hybrid at its best grows once more with a third element, into one of the four great defenders. A garden has room for one of each.</p>
           <div class="gs-tree" role="table" aria-label="What two elements make">
             <div role="row" class="gs-tree-row head"><span role="columnheader" />{ELEMENT_IDS.map((e) => <span key={e} role="columnheader" class={`gs-tree-el el-${e}`}>{ELEMENTS[e].name}</span>)}</div>
             {ELEMENT_IDS.map((a) => (
@@ -77,6 +79,9 @@ export function SiegeGuide({ tab: first }: { tab?: Tab }) {
               </div>
             ))}
           </div>
+          <ul class="gs-greats" aria-label="Great defenders">
+            {GREATS.map((g) => <li key={g}><Portrait id={g as CreatureId} size={62} level={1} /><b>{DEFENDERS[g].name}</b><small>{DEFENDERS[g].elements.map((e) => <span key={e} class={`el-${e}`}>{ELEMENTS[e].name}</span>)}</small></li>)}
+          </ul>
           <ul class="gs-entries">{(Object.keys(DEFENDERS) as DefenderId[]).map((id) => <DefenderCard key={id} id={id} />)}</ul>
         </>
       )}
@@ -90,6 +95,7 @@ function HowTo() {
       <p><b>Keep the seedlings.</b> Pests come in by the gaps in the hedge and make for the seedling bed. Hold it through {SEASON_WAVES} waves.</p>
       <p><b>Make them walk.</b> Drag across the lawn to plant brambles. Pests take the shortest way left, worn into the lawn, so hedges send them the long way round. You can't close the way.</p>
       <p><b>Grow defenders.</b> Pick a defender in the dock and tap a bramble beside the path, or tap a bramble first to see what it can become. Hold a button to look before you buy. Undo takes back anything since the last wave.</p>
+      <p><b>Send your keeper.</b> Tap them, then a tile, to say where they stand. While a wave plays, tap the garden and they go. Standing on the path, most hold pests up. They tire, rest and come back, and learn from what's stopped near them: one skill of two at each new level.</p>
       <p><b>Mix your neighbours.</b> A defender strikes {Math.round(SIEGE.companion * 100)}% harder for each other element growing right beside it. A white blossom marks each pair.</p>
       <p><b>Lend a hand.</b> While a wave plays, you have {POWER_IDS.map((p) => POWERS[p].name).join(' and ')}. Tap one, then the garden. Once a wave has all come in, you can call the next on top of it for extra coins.</p>
       <p><b>Take a gift.</b> After waves {Array.from({ length: SEASON_WAVES }, (_, i) => i + 1).filter(giftAfter).join(', ').replace(/, (\d+)$/, ' and $1')} you keep one of three gifts. They change the rules for the rest of the season, so let them change your plan.</p>
@@ -189,7 +195,7 @@ export function SiegeMenuSheet() {
       <p class="gs-menu-line"><b>{skill.name}</b>{s.day ? ', the season of the day' : ''}. {skill.rules.join('. ')}. The season is saved as you play.</p>
       {s.gifts.length ? <><div class="section-label">Your gifts</div><ul class="gs-kept">{s.gifts.map((g) => <li key={g}><Icon name={GIFT_ICON[g]} class="ico" /><span><b>{GIFTS[g].name}</b> {GIFTS[g].text}</span></li>)}</ul></> : null}
       <div class="gs-menu-btns">
-        <button class="btn" onClick={() => (sheet.value = { kind: 'siege-guide', tab: 'how' })}><Icon name="help" />How to play</button>
+        <button class="btn" onClick={() => (sheet.value = { kind: 'siege-guide', tab: 'defenders' })}><Icon name="guide" />Field guide</button>
         <button class="btn" aria-pressed={settings.value.sound} onClick={() => { const v = !settings.value.sound; setSetting('sound', v); if (v) { unlockAudio(); play('seal'); } }}><Icon name="sound" />Sound {settings.value.sound ? 'on' : 'off'}</button>
         <button class="btn" onClick={() => (sheet.value = { kind: 'menu' })}><Icon name="menu" />Look and settings</button>
         <button class="btn" onClick={() => (screen.value = 'siegemaps')}><Icon name="gardens" />Other gardens</button>
