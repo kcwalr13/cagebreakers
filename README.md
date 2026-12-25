@@ -51,7 +51,7 @@ npx tsx lab/meta.ts       # every garden for the bots, and how fast a Careful pl
 npx tsx lab/calibrate.ts 120 espalier  # star marks for a map garden
 npx tsx lab/friction.ts 40     # how often requests fight a player who plants numbers where they truly go
 npx tsx lab/dewfall.ts 20      # Dewfall: how each chapter's and daily puzzles are made, and how hard they are
-npx tsx lab/siege.ts 8 -v      # Garden Siege: bots play whole seasons in every garden at every level (--maps, --levels, --bots, --economy, --keepers, --folk, --folks, --table)
+npx tsx lab/siege.ts 8 -v      # Garden Siege: bots play whole seasons in every garden at every level (--maps, --levels, --bots, --economy, --keepers, --folk, --folks, --table, and --eco with --economy)
 npx tsx lab/towers.ts burrow   # Garden Siege: how much each defender (or, with --grafts, each graft) adds to the same garden
 npm run assets      # re-copy fonts and regenerate the icon module
 node scripts/app-icons.mjs  # re-render home-screen icons

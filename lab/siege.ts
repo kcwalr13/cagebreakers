@@ -182,9 +182,9 @@ function bestBramble(s: SiegeState, kind: DefenderId, worst = false): number | n
 
 /**
  * How a bot treats coins: beehives to keep, the improvements it buys and in what order and from when,
- * and from which wave (if any) it banks enough coins to earn the most interest.
+ * and from which wave (if any), and up to which, it banks enough coins to earn the most interest.
  */
-interface Economy { hives: number; hivesBy: number; shed: ShedId[]; shedFrom: number; reserve: number; saveFrom?: number }
+interface Economy { hives: number; hivesBy: number; shed: ShedId[]; shedFrom: number; reserve: number; saveFrom?: number; saveTo?: number }
 const ECONOMIES: Record<string, Economy> = {
   none: { hives: 0, hivesBy: 99, shed: [], shedFrom: 99, reserve: 0 },
   mazer: { hives: 2, hivesBy: 3, shed: ['frame', 'can', 'thorns', 'frame', 'can', 'can'], shedFrom: 6, reserve: 25 },
@@ -195,6 +195,8 @@ const ECONOMIES: Record<string, Economy> = {
   'saver@5': { hives: 0, hivesBy: 99, shed: ['compost', 'compost', 'compost'], shedFrom: 4, reserve: 0, saveFrom: 5 },
   'saver@11': { hives: 2, hivesBy: 3, shed: ['compost', 'compost', 'can'], shedFrom: 8, reserve: 0, saveFrom: 11 },
   'saver@15': { hives: 2, hivesBy: 3, shed: ['can', 'compost', 'compost'], shedFrom: 8, reserve: 0, saveFrom: 15 },
+  'banker@4-9': { hives: 2, hivesBy: 3, shed: ['frame', 'can', 'thorns', 'frame', 'can', 'can'], shedFrom: 6, reserve: 25, saveFrom: 4, saveTo: 9 },
+  'banker@6-10': { hives: 2, hivesBy: 3, shed: ['frame', 'can', 'thorns', 'frame', 'can', 'can'], shedFrom: 6, reserve: 25, saveFrom: 6, saveTo: 10 },
   can: { hives: 0, hivesBy: 99, shed: ['can', 'can', 'can'], shedFrom: 6, reserve: 0 },
   hives: { hives: 3, hivesBy: 3, shed: [], shedFrom: 99, reserve: 0 },
 };
@@ -252,7 +254,7 @@ function build(s: SiegeState, kind: 'maze' | 'plain' | 'brambles', eco: Economy)
     }
     const later = grows && price !== null && elementsFor(s, s.wave + 1).some((e) => !s.elements.includes(e)) ? price : 0;
     // A saver keeps back the coins that earn the most interest.
-    const bank = eco.saveFrom !== undefined && s.wave >= eco.saveFrom ? SHED_EFFECT.interestCap[s.shed.compost]! / SHED_EFFECT.interest[s.shed.compost]! : 0;
+    const bank = eco.saveFrom !== undefined && s.wave >= eco.saveFrom && s.wave <= (eco.saveTo ?? Infinity) ? SHED_EFFECT.interestCap[s.shed.compost]! / SHED_EFFECT.interest[s.shed.compost]! : 0;
     const spare = s.coins - later - bank;
     // The Shed, in the bot's order, once it can spare the coins.
     const bought = SHED_IDS.reduce((n, id) => n + s.shed[id], 0);
@@ -479,7 +481,7 @@ if (process.argv[1]?.endsWith('siege.ts')) {
       } else if (args.includes('--folks')) {
         for (const f of FOLK_IDS) report(`${level} ${FOLK[f].name.replace('The ', '')}`, Array.from({ length: seasons }, (_, i) => play(id, level, BOTS[flag('--bots') ?? 'Hands']!, i, undefined, f)));
       } else if (args.includes('--economy')) {
-        for (const [name, eco] of Object.entries(ECONOMIES)) report(`${level} ${name}`, Array.from({ length: seasons }, (_, i) => play(id, level, (s) => build(s, 'maze', eco), i)));
+        for (const [name, eco] of Object.entries(ECONOMIES).filter(([n]) => !flag('--eco') || flag('--eco')!.split(',').some((x) => n.startsWith(x)))) report(`${level} ${name}`, Array.from({ length: seasons }, (_, i) => play(id, level, (s) => build(s, 'maze', eco), i)));
       } else {
         for (const name of bots) report(`${level} ${name}`, Array.from({ length: seasons }, (_, i) => play(id, level, BOTS[name]!, i)));
       }
